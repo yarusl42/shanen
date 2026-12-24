@@ -6,6 +6,7 @@ import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { DialogScreen } from '@/components/dialog-screen';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
+import { TransferActions } from '@/features/transfer/transfer-actions';
 import { useTheme } from '@/hooks/use-theme';
 
 import { useDictionaries } from './dictionary-provider';
@@ -35,6 +36,7 @@ export function DictionariesScreen() {
         data={dictionaries}
         keyExtractor={(dictionary) => dictionary.id}
         contentContainerStyle={styles.list}
+        ListFooterComponent={<TransferActions />}
         renderItem={({ item }) => {
           const selected = item.id === active.id;
           return (

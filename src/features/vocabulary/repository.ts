@@ -19,12 +19,69 @@ export type SaveResult =
   | { status: 'duplicate'; duplicate: Exclude<DuplicateCheck<VocabularyEntry>, { kind: 'none' }> }
   | { status: 'not-found' };
 
+/** What importing a draft would do. `row` is its position in the list given to planImport(). */
+export type PlannedImport = {
+  row: number;
+  draft: VocabularyDraft;
+  /** `new`: added. `duplicate`: always skipped. `conflict`: added only when the user chose to. */
+  kind: 'new' | 'duplicate' | 'conflict';
+  /** For a conflict: the entries, saved or earlier in the same import, that share one side. */
+  matches: Pick<VocabularyEntry, 'hebrew' | 'english'>[];
+};
+
 export type SaveOptions = {
   /** Set once the user confirmed that only one side matching an existing entry is intended. */
   allowPartialDuplicate?: boolean;
 };
 
 export type VocabularyRepository = ReturnType<typeof createVocabularyRepository>;
+
+function toValues(draft: VocabularyDraft) {
+  return {
+    hebrew: draft.hebrew.trim(),
+    english: draft.english.trim(),
+    hebrewNormalized: normalizeText(draft.hebrew),
+    englishNormalized: normalizeText(draft.english),
+    exampleHebrew: draft.exampleHebrew.trim() || null,
+    exampleEnglish: draft.exampleEnglish.trim() || null,
+  };
+}
+
+type Values = ReturnType<typeof toValues>;
+
+/** The sides that have no visible text. An entry with any of them cannot be saved. */
+export function findBlankSides(draft: VocabularyDraft): ('hebrew' | 'english')[] {
+  return (['hebrew', 'english'] as const).filter((side) => !normalizeText(draft[side]));
+}
+
+/** Finds entries by either normalized side without scanning all of them for every candidate. */
+function createDuplicateIndex(entries: Values[]) {
+  const byHebrew = new Map<string, Values[]>();
+  const byEnglish = new Map<string, Values[]>();
+  const push = (map: Map<string, Values[]>, key: string, entry: Values) => {
+    const list = map.get(key);
+    if (list) list.push(entry);
+    else map.set(key, [entry]);
+  };
+  const add = (entry: Values) => {
+    push(byHebrew, entry.hebrewNormalized, entry);
+    push(byEnglish, entry.englishNormalized, entry);
+  };
+  entries.forEach(add);
+  return {
+    add,
+    check(candidate: Values) {
+      const matches = new Set([
+        ...(byHebrew.get(candidate.hebrewNormalized) ?? []),
+        ...(byEnglish.get(candidate.englishNormalized) ?? []),
+      ]);
+      return checkDuplicates(candidate, [...matches]);
+    },
+  };
+}
+
+/** Rows per INSERT, so that the number of bound parameters stays well below SQLite's limit. */
+const INSERT_BATCH = 50;
 
 /** All vocabulary reads and writes, scoped to one dictionary. */
 export function createVocabularyRepository(
@@ -35,17 +92,9 @@ export function createVocabularyRepository(
   const inDictionary = eq(vocabulary.dictionaryId, dictionaryId);
 
   function save(id: string | null, draft: VocabularyDraft, options: SaveOptions): SaveResult {
-    const values = {
-      hebrew: draft.hebrew.trim(),
-      english: draft.english.trim(),
-      hebrewNormalized: normalizeText(draft.hebrew),
-      englishNormalized: normalizeText(draft.english),
-      exampleHebrew: draft.exampleHebrew.trim() || null,
-      exampleEnglish: draft.exampleEnglish.trim() || null,
-    };
-
-    const blank = (['hebrew', 'english'] as const).filter((side) => !values[`${side}Normalized`]);
+    const blank = findBlankSides(draft);
     if (blank.length > 0) return { status: 'invalid', blank };
+    const values = toValues(draft);
 
     // The check and the write share a transaction so a duplicate cannot slip in between.
     return db.transaction((tx): SaveResult => {
@@ -130,6 +179,53 @@ export function createVocabularyRepository(
 
     update(id: string, draft: VocabularyDraft, options: SaveOptions = {}) {
       return save(id, draft, options);
+    },
+
+    /** Compares drafts with this dictionary and with each other. Changes nothing. */
+    planImport(drafts: VocabularyDraft[]): PlannedImport[] {
+      const index = createDuplicateIndex(
+        db.select().from(vocabulary).where(inDictionary).all()
+      );
+      return drafts.map((draft, row) => {
+        const values = toValues(draft);
+        const duplicate = index.check(values);
+        if (duplicate.kind === 'exact') return { row, draft, kind: 'duplicate', matches: [] };
+        index.add(values);
+        return duplicate.kind === 'partial'
+          ? { row, draft, kind: 'conflict', matches: duplicate.entries }
+          : { row, draft, kind: 'new', matches: [] };
+      });
+    },
+
+    /**
+     * Adds the drafts in order, all or none. Existing entries are never changed, and pairs that
+     * are already saved are skipped. Drafts with a blank side must have been filtered out.
+     */
+    importAll(drafts: VocabularyDraft[]): { added: number; skipped: number } {
+      return db.transaction((tx) => {
+        const index = createDuplicateIndex(
+          tx.select().from(vocabulary).where(inDictionary).all()
+        );
+        const timestamp = now();
+        const rows: (typeof vocabulary.$inferInsert)[] = [];
+        for (const draft of drafts) {
+          if (findBlankSides(draft).length > 0) throw new Error('Cannot import a blank entry');
+          const values = toValues(draft);
+          if (index.check(values).kind === 'exact') continue;
+          index.add(values);
+          rows.push({
+            ...values,
+            id: newId(),
+            dictionaryId,
+            createdAt: timestamp,
+            updatedAt: timestamp,
+          });
+        }
+        for (let start = 0; start < rows.length; start += INSERT_BATCH) {
+          tx.insert(vocabulary).values(rows.slice(start, start + INSERT_BATCH)).run();
+        }
+        return { added: rows.length, skipped: drafts.length - rows.length };
+      });
     },
 
     remove(id: string) {

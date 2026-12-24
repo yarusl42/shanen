@@ -32,6 +32,7 @@ function Screens() {
         <Stack.Screen name="entry" options={{ presentation: 'modal' }} />
         <Stack.Screen name="dictionaries" options={{ presentation: 'modal' }} />
         <Stack.Screen name="dictionary" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="import" options={{ presentation: 'modal' }} />
       </Stack>
     </VocabularyProvider>
   );
