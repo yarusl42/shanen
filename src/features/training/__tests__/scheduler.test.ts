@@ -1,4 +1,5 @@
 import { getMastery } from '../mastery';
+import { TRAINING_MODES } from '../modes';
 import {
   checkLadder,
   DAY,
@@ -95,6 +96,6 @@ describe('intervals', () => {
 describe('getMastery', () => {
   it('averages over all modes, counting missing ones as 0', () => {
     expect(getMastery([])).toBe(0);
-    expect(getMastery([{ mode: 'FLASHCARD_HE_EN', stage: 9 }])).toBeCloseTo(1 / 3);
+    expect(getMastery([{ mode: 'FLASHCARD_HE_EN', stage: 9 }])).toBeCloseTo(1 / TRAINING_MODES.length);
   });
 });

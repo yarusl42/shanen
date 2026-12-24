@@ -12,8 +12,9 @@ import { getMode } from './modes';
 import { Recognition } from './recognition';
 import type { SessionView } from './repository';
 import { useTraining } from './training-provider';
+import { Writing } from './writing-exercise';
 
-/** The component that runs each kind of exercise. */
+/** The components for questions that show one side of the word. */
 const EXERCISES = { flashcard: Flashcard, recognition: Recognition };
 
 /** Runs a session, then shows its summary. Leaving the screen keeps the session for later. */
@@ -43,7 +44,6 @@ export function SessionScreen({ id }: { id: string }) {
   const { session, current, summary } = view;
   const { item } = current;
   const mode = getMode(session.mode);
-  const Exercise = EXERCISES[mode.exercise];
   const done = summary.planned - summary.unfinished;
 
   const confirmEnd = () =>
@@ -63,6 +63,42 @@ export function SessionScreen({ id }: { id: string }) {
       { cancelable: true }
     );
 
+  const exercise = () => {
+    const attemptNumber = item.attempts + 1;
+    const key = `${item.id}-${attemptNumber}`;
+    const shared = {
+      card: current,
+      onNext: refresh,
+      onSkip: () => {
+        training.skip(item.id);
+        refresh();
+      },
+    };
+    if (mode.exercise === 'writing') {
+      if (current.writing === null) return null;
+      return (
+        <Writing
+          key={key}
+          {...shared}
+          task={current.writing}
+          onAnswer={(outcome, answer) => training.submit(item.id, attemptNumber, outcome, answer)}
+          onAccept={() => training.acceptAnswer(item.id, attemptNumber)}
+        />
+      );
+    }
+    const Exercise = EXERCISES[mode.exercise];
+    return (
+      <Exercise
+        key={key}
+        {...shared}
+        mode={mode}
+        onAnswer={(outcome) => {
+          training.submit(item.id, attemptNumber, outcome);
+        }}
+      />
+    );
+  };
+
   return (
     <DialogScreen
       title={`${done} of ${summary.planned} done`}
@@ -77,19 +113,7 @@ export function SessionScreen({ id }: { id: string }) {
           ]}
         />
       </View>
-      <Exercise
-        key={`${item.id}-${item.attempts}`}
-        mode={mode}
-        card={current}
-        onAnswer={(outcome) => {
-          training.submit(item.id, item.attempts + 1, outcome);
-        }}
-        onNext={refresh}
-        onSkip={() => {
-          training.skip(item.id);
-          refresh();
-        }}
-      />
+      {exercise()}
     </DialogScreen>
   );
 }

@@ -12,7 +12,8 @@ import type { CurrentCard } from './repository';
 
 /** What every exercise gets. It is mounted anew for every attempt. */
 export type ExerciseProps = {
-  mode: TrainingMode;
+  /** A mode whose question is one side of the word. */
+  mode: Extract<TrainingMode, { prompt: Language }>;
   card: CurrentCard;
   /** Records the answer. The card stays on screen until `onNext`. */
   onAnswer: (outcome: 'correct' | 'incorrect') => void;

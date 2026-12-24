@@ -36,6 +36,13 @@
       "when": 1798153345868,
       "tag": "0004_word_forms",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1798153977627,
+      "tag": "0005_phonetic_writing",
+      "breakpoints": true
     }
   ]
 }

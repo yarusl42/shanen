@@ -11,6 +11,12 @@ export const TRAINING_MODES = [
     exercise: 'recognition',
     prompt: 'hebrew',
   },
+  {
+    id: 'PHONETIC_WRITING',
+    label: 'Pronunciation → write Hebrew',
+    exercise: 'writing',
+    prompt: 'phonetic',
+  },
 ] as const;
 
 export type TrainingMode = (typeof TRAINING_MODES)[number];

@@ -313,8 +313,10 @@ function Setup({ preset }: { preset: Preset | null }) {
         </ThemedText>
         {unavailable > 0 && (
           <ThemedText type="small" themeColor="textSecondary">
-            {formatWordCount(unavailable)} left out: this mode needs another word with a different
-            meaning in the chosen dictionaries, to offer as a wrong answer.
+            {formatWordCount(unavailable)} left out:{' '}
+            {getMode(mode).exercise === 'writing'
+              ? 'this mode needs a pronunciation in Latin letters. Open the word to generate or enter one.'
+              : 'this mode needs another word with a different meaning in the chosen dictionaries, to offer as a wrong answer.'}
           </ThemedText>
         )}
         <Button

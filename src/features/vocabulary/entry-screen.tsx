@@ -13,6 +13,7 @@ import { DialogScreen, dialogStyles } from '@/components/dialog-screen';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useFormGeneration } from '@/features/phonetics/use-form-generation';
+import { AcceptedSpellings } from '@/features/training/accepted-spellings';
 import { WordProgress } from '@/features/training/word-progress';
 import { canTranslateInto } from '@/features/translation/draft-fields';
 import { TranslateButton } from '@/features/translation/translate-button';
@@ -205,6 +206,9 @@ export function EntryScreen({ id, prefill = '' }: Props) {
               onChangeText={(value) => setField('exampleEnglish', value)}
               action={translateButton('exampleEnglish')}
             />
+            {existing !== null && (
+              <AcceptedSpellings vocabularyId={existing.id} hebrew={existing.hebrew} />
+            )}
             {existing !== null && <WordProgress vocabularyId={existing.id} />}
             {editing && (
               <Pressable

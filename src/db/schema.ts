@@ -52,6 +52,26 @@ export const vocabulary = sqliteTable(
   ]
 );
 
+/**
+ * Other spellings of a word that the user accepted while training. They belong to one spelling of
+ * the word, so they stop counting when its Hebrew text is changed to something else.
+ */
+export const acceptedSpelling = sqliteTable(
+  'accepted_spelling',
+  {
+    vocabularyId: text('vocabulary_id')
+      .notNull()
+      .references(() => vocabulary.id, { onDelete: 'cascade' }),
+    /** Keys made by normalizeSpelling(): of the word's own spelling, and of the accepted one. */
+    targetKey: text('target_key').notNull(),
+    spellingKey: text('spelling_key').notNull(),
+    /** As typed. */
+    spelling: text('spelling').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.vocabularyId, table.targetKey, table.spellingKey] })]
+);
+
 /** Small app-wide values that must stay consistent with the data, such as the active dictionary. */
 export const setting = sqliteTable('setting', {
   key: text('key').primaryKey(),
@@ -108,7 +128,10 @@ export const sessionItem = sqliteTable(
     /** Queue order. Fractions let an item move between two others without renumbering. */
     position: real('position').notNull(),
     status: text('status', { enum: ['pending', 'completed', 'skipped'] }).notNull(),
-    /** Set by the first attempt and never changed afterwards. */
+    /**
+     * Set by the first attempt. Only changed when the user corrects its grading, which the attempt
+     * records in `correctedAt`.
+     */
     firstOutcome: text('first_outcome', { enum: ['correct', 'incorrect'] }),
     attempts: integer('attempts').notNull(),
     /**
@@ -116,6 +139,12 @@ export const sessionItem = sqliteTable(
      * shows the same ones. Null until the next attempt is shown, and in modes without choices.
      */
     choiceIds: text('choice_ids', { mode: 'json' }).$type<string[]>(),
+    /**
+     * In modes where the answer is typed: the pronunciation shown and the spelling asked for, as
+     * they were when the session started. Editing the word does not change a running session.
+     */
+    prompt: text('prompt'),
+    target: text('target'),
   },
   (table) => [
     uniqueIndex('session_item_unique_idx').on(table.sessionId, table.vocabularyId, table.mode),
@@ -123,7 +152,7 @@ export const sessionItem = sqliteTable(
   ]
 );
 
-/** Every answer given in a session. Rows are only ever inserted. */
+/** Every answer given in a session. Only `correctedAt` is ever changed, and only once. */
 export const attempt = sqliteTable(
   'attempt',
   {
@@ -134,6 +163,10 @@ export const attempt = sqliteTable(
     /** Starts at 1. */
     number: integer('number').notNull(),
     outcome: text('outcome', { enum: ['correct', 'incorrect'] }).notNull(),
+    /** What was typed, in modes where the answer is typed. */
+    answer: text('answer'),
+    /** When the user decided that this incorrect answer was right. `outcome` keeps the original. */
+    correctedAt: integer('corrected_at'),
     createdAt: integer('created_at').notNull(),
   },
   (table) => [uniqueIndex('attempt_unique_idx').on(table.sessionItemId, table.number)]

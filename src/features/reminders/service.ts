@@ -2,7 +2,8 @@ import { eq, inArray } from 'drizzle-orm';
 
 import { reviewState, vocabulary } from '@/db/schema';
 import type { AppDatabase } from '@/db/types';
-import { TRAINING_MODES, type TrainingModeId } from '@/features/training/modes';
+import { getMode, TRAINING_MODES, type TrainingModeId } from '@/features/training/modes';
+import { getWritingPrompt } from '@/features/training/writing';
 
 import { planReminders, type Reminder } from './planner';
 import { getReminderSettings, isModeOn } from './settings';
@@ -39,14 +40,23 @@ export function createReminderService({
     const reviews = db
       .select({
         mode: reviewState.mode,
-        dictionaryId: vocabulary.dictionaryId,
+        entry: vocabulary,
         nextReviewAt: reviewState.nextReviewAt,
       })
       .from(reviewState)
       .innerJoin(vocabulary, eq(vocabulary.id, reviewState.vocabularyId))
       .where(inArray(reviewState.mode, modes))
       .all()
-      .map((row) => ({ ...row, mode: row.mode as TrainingModeId }));
+      // A word that lost its pronunciation cannot be trained, so it is no reason for a reminder.
+      .filter(
+        ({ mode, entry }) =>
+          getMode(mode).exercise !== 'writing' || getWritingPrompt(entry) !== null
+      )
+      .map(({ mode, entry, nextReviewAt }) => ({
+        mode: mode as TrainingModeId,
+        dictionaryId: entry.dictionaryId,
+        nextReviewAt,
+      }));
     return planReminders(reviews, settings, now());
   }
 

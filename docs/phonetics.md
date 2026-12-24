@@ -60,7 +60,18 @@ Matching the reference does not mean that the Hebrew is right. The model's autho
 | ירושלמי | yerushálmi | yerushalmí |
 | שבוע | shavú | shavúa |
 
-**Before stage 08 uses these spellings for grading, read through the samples and correct the words you train.**
+**The writing exercise uses these spellings as questions. Read through the samples, and correct the words you train.**
+
+## Writing exercise
+
+The mode “Pronunciation → write Hebrew” shows the saved pronunciation, generated or manual, and asks for the Hebrew spelling.
+
+- **Left out:** words without a current pronunciation, or with one that has letters other than Latin ones. The training screen shows how many.
+- **Meaning:** always shown under the pronunciation, since words such as עם and אם sound the same. It does not affect grading. It is hidden when the translation contains Hebrew letters.
+- **Does not count:** niqqud, spacing, hyphen or maqaf, sentence punctuation, and the kind of geresh or gershayim character.
+- **Counts:** every letter, final forms (ם is not מ), full or defective spelling, and a geresh or gershayim that belongs to the word. Words that only sound the same are wrong.
+- **Accepting another spelling:** after a wrong answer in Hebrew, “My spelling is also right” accepts it for this word. The answer then counts as correct, and the attempt keeps its original result with the time of the correction. The list is in the word dialog, where a spelling can be removed. It applies to the current Hebrew text only, and is not part of a dictionary export.
+- **Editing a word during a session:** the session keeps the pronunciation and spelling it started with.
 
 ## Regenerating the reference
 

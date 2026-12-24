@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
 import {
+  acceptedSpelling,
   attempt,
   reviewEvent,
   reviewState,
@@ -14,6 +15,7 @@ import {
 } from '@/db/schema';
 import { getSetting, setSetting } from '@/db/settings';
 import type { AppDatabase } from '@/db/types';
+import { normalizeSpelling } from '@/features/vocabulary/spelling';
 
 import { createChoicePool, type AnswerChoice, type ChoicePool } from './choices';
 import { getMode, type TrainingModeId } from './modes';
@@ -34,6 +36,7 @@ import {
   type ReviewResult,
 } from './scheduler';
 import { summarize, type SessionSummary } from './summary';
+import { canAccept, getWritingHint, getWritingPrompt } from './writing';
 
 export type TrainingSetup = SessionOptions & {
   mode: TrainingModeId;
@@ -48,6 +51,17 @@ export type CurrentCard = {
   practice: boolean;
   /** In the order to show them; the correct one has the id of `entry`. Empty for flashcards. */
   choices: AnswerChoice[];
+  /** Only in modes where the answer is typed. */
+  writing: WritingTask | null;
+};
+
+export type WritingTask = {
+  prompt: string;
+  /** The meaning, or null when it would give the answer away. */
+  hint: string | null;
+  target: string;
+  /** Other spellings the user accepted for this word. */
+  accepted: string[];
 };
 
 export type SessionView = {
@@ -60,7 +74,7 @@ export type SessionView = {
 export type WordCount = {
   /** Words that a session would have. */
   count: number;
-  /** Words in the chosen scope that have no fair wrong answer to offer in this mode. */
+  /** Words in the chosen scope that this mode cannot ask. */
   unavailable: number;
 };
 
@@ -119,15 +133,50 @@ export function createTrainingRepository(
     return createChoicePool(entries, dictionaryIds);
   }
 
+  function hasPrompt(): (vocabularyId: string) => boolean {
+    const entries = db.select().from(vocabulary).all();
+    const ids = new Set(entries.filter((entry) => getWritingPrompt(entry)).map(({ id }) => id));
+    return (id) => ids.has(id);
+  }
+
+  function getAccepted(vocabularyId: string, target: string): string[] {
+    return db
+      .select({ spelling: acceptedSpelling.spelling })
+      .from(acceptedSpelling)
+      .where(
+        and(
+          eq(acceptedSpelling.vocabularyId, vocabularyId),
+          eq(acceptedSpelling.targetKey, normalizeSpelling(target))
+        )
+      )
+      .orderBy(asc(acceptedSpelling.createdAt))
+      .all()
+      .map(({ spelling }) => spelling);
+  }
+
+  /** The prompt and target of every item, fixed for the whole session. */
+  function getSnapshots(tx: AppDatabase, { mode, dictionaryIds }: TrainingSetup) {
+    if (getMode(mode).exercise !== 'writing') return null;
+    const entries = tx
+      .select()
+      .from(vocabulary)
+      .where(inArray(vocabulary.dictionaryId, dictionaryIds))
+      .all();
+    return new Map(
+      entries.map((entry) => [entry.id, { prompt: getWritingPrompt(entry), target: entry.hebrew }])
+    );
+  }
+
   /** Splits the words of a setup by whether its mode can ask them. */
   function getAskable({ dictionaryIds, mode }: TrainingSetup) {
     const candidates = getCandidates(dictionaryIds, mode);
-    if (getMode(mode).exercise !== 'recognition') return { askable: candidates, unavailable: [] };
-    const pool = loadChoicePool(db, dictionaryIds);
+    const { exercise } = getMode(mode);
+    if (exercise === 'flashcard') return { askable: candidates, unavailable: [] };
+    const canAsk = exercise === 'recognition' ? loadChoicePool(db, dictionaryIds).canAsk : hasPrompt();
     const askable: Candidate[] = [];
     const unavailable: Candidate[] = [];
     for (const candidate of candidates) {
-      (pool.canAsk(candidate.vocabularyId) ? askable : unavailable).push(candidate);
+      (canAsk(candidate.vocabularyId) ? askable : unavailable).push(candidate);
     }
     return { askable, unavailable };
   }
@@ -294,7 +343,11 @@ export function createTrainingRepository(
             dictionaryIds: setup.dictionaryIds,
           })
           .run();
+        const snapshots = getSnapshots(tx, setup);
         const items = words.map((vocabularyId, position) => ({
+          prompt: null,
+          target: null,
+          ...snapshots?.get(vocabularyId),
           id: newId(),
           sessionId: id,
           vocabularyId,
@@ -370,6 +423,15 @@ export function createTrainingRepository(
             canSkip: row.item.attempts >= SKIP_AFTER,
             practice: !isDue(row.progress, now()),
             choices,
+            writing:
+              row.item.prompt !== null && row.item.target !== null
+                ? {
+                    prompt: row.item.prompt,
+                    hint: getWritingHint(row.entry),
+                    target: row.item.target,
+                    accepted: getAccepted(row.entry.id, row.item.target),
+                  }
+                : null,
           };
         }
       }
@@ -378,9 +440,15 @@ export function createTrainingRepository(
 
     /**
      * Records an answer. `attemptNumber` is the number of the attempt being answered, so a repeated
-     * tap finds it already taken. Returns false when nothing was recorded.
+     * tap finds it already taken. `answer` is what was typed, if anything. Returns false when
+     * nothing was recorded.
      */
-    submit(itemId: string, attemptNumber: number, outcome: 'correct' | 'incorrect'): boolean {
+    submit(
+      itemId: string,
+      attemptNumber: number,
+      outcome: 'correct' | 'incorrect',
+      answer: string | null = null
+    ): boolean {
       const timestamp = now();
       return db.transaction((tx) => {
         const item = getPendingItem(tx, itemId);
@@ -392,6 +460,7 @@ export function createTrainingRepository(
             sessionItemId: itemId,
             number: attemptNumber,
             outcome,
+            answer,
             createdAt: timestamp,
           })
           .run();
@@ -413,6 +482,62 @@ export function createTrainingRepository(
         }
         return true;
       });
+    },
+
+    /**
+     * The user decides that the wrong answer just given is another right spelling of the word. It
+     * is accepted from now on, and the item is completed as if it had been graded so at once. The
+     * attempt keeps its original outcome. Returns false when there is nothing to correct.
+     */
+    acceptAnswer(itemId: string, attemptNumber: number): boolean {
+      const timestamp = now();
+      return db.transaction((tx) => {
+        const item = getPendingItem(tx, itemId);
+        if (!item || item.target === null || item.attempts !== attemptNumber) return false;
+        const [last] = tx
+          .select()
+          .from(attempt)
+          .where(and(eq(attempt.sessionItemId, itemId), eq(attempt.number, attemptNumber)))
+          .all();
+        if (!last || last.answer === null || !canAccept(last.answer)) return false;
+
+        tx.insert(acceptedSpelling)
+          .values({
+            vocabularyId: item.vocabularyId,
+            targetKey: normalizeSpelling(item.target),
+            spellingKey: normalizeSpelling(last.answer),
+            spelling: last.answer.trim(),
+            createdAt: timestamp,
+          })
+          .onConflictDoNothing()
+          .run();
+        tx.update(attempt).set({ correctedAt: timestamp }).where(eq(attempt.id, last.id)).run();
+        if (attemptNumber === 1) {
+          tx.update(sessionItem)
+            .set({ firstOutcome: 'correct' })
+            .where(eq(sessionItem.id, itemId))
+            .run();
+        }
+        trackTime(tx, item.sessionId, timestamp);
+        const result = attemptNumber === 1 ? 'first-correct' : 'retry-correct';
+        finalize(tx, item, result, timestamp);
+        return true;
+      });
+    },
+
+    /** Spellings accepted for the word as it is written in `hebrew`. */
+    getAcceptedSpellings: getAccepted,
+
+    removeAcceptedSpelling(vocabularyId: string, hebrew: string, spelling: string) {
+      db.delete(acceptedSpelling)
+        .where(
+          and(
+            eq(acceptedSpelling.vocabularyId, vocabularyId),
+            eq(acceptedSpelling.targetKey, normalizeSpelling(hebrew)),
+            eq(acceptedSpelling.spellingKey, normalizeSpelling(spelling))
+          )
+        )
+        .run();
     },
 
     /** Gives up on an item for this session. Returns false before enough wrong answers. */
