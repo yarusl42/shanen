@@ -1,0 +1,363 @@
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useMemo, useState, type PropsWithChildren } from 'react';
+import { ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { Button } from '@/components/button';
+import { Choice } from '@/components/choice';
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { useDictionaries } from '@/features/dictionaries/dictionary-provider';
+import type { DictionarySummary } from '@/features/dictionaries/repository';
+import { formatWordCount } from '@/features/dictionaries/word-count';
+import { useTheme } from '@/hooks/use-theme';
+
+import { getMode, TRAINING_MODES, type TrainingModeId } from './modes';
+import type { Scope } from './queue';
+import type { SessionView, TrainingSetup } from './repository';
+import { useTraining } from './training-provider';
+
+const SCOPES: { id: Scope; label: string; description: string }[] = [
+  { id: 'due', label: 'Due', description: 'Words you reviewed before that are due now.' },
+  { id: 'new', label: 'New', description: 'Words you have not reviewed in this mode.' },
+  { id: 'due-new', label: 'Due + New', description: 'Words that are due, and new words.' },
+  {
+    id: 'all',
+    label: 'All',
+    description: 'Also words that are not due yet. Practising those does not change their schedule.',
+  },
+];
+
+const SIZES = [10, 20, 30, 50, null] as const;
+
+/** Reads a whole number, or null when the text is not one. */
+const parseCount = (text: string) => (/^\d{1,6}$/.test(text.trim()) ? Number(text) : null);
+
+export function TrainingScreen() {
+  const insets = useSafeAreaInsets();
+  const training = useTraining();
+  const [unfinished, setUnfinished] = useState<SessionView | null>(null);
+
+  const refresh = useCallback(() => {
+    const id = training.getActiveSessionId();
+    setUnfinished(id === null ? null : training.getSessionView(id));
+  }, [training]);
+  useFocusEffect(refresh);
+
+  return (
+    <ThemedView
+      style={[
+        styles.screen,
+        { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right },
+      ]}>
+      <ScrollView
+        style={styles.scroll}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + Spacing.four }]}>
+        <ThemedText accessibilityRole="header" style={styles.title}>
+          Training
+        </ThemedText>
+        {unfinished ? <Unfinished view={unfinished} onEnded={refresh} /> : <Setup />}
+      </ScrollView>
+    </ThemedView>
+  );
+}
+
+function Unfinished({ view, onEnded }: { view: SessionView; onEnded: () => void }) {
+  const router = useRouter();
+  const training = useTraining();
+  const { session, summary } = view;
+
+  return (
+    <View style={styles.section}>
+      <ThemedText style={styles.bold}>You have an unfinished session</ThemedText>
+      <ThemedText themeColor="textSecondary">
+        {getMode(session.mode).label}: {summary.planned - summary.unfinished} of {summary.planned}{' '}
+        done
+      </ThemedText>
+      <Button
+        label="Resume"
+        primary
+        onPress={() => router.push({ pathname: '/session', params: { id: session.id } })}
+      />
+      <Button
+        label="End it and see the summary"
+        onPress={() => {
+          training.endSession(session.id);
+          onEnded();
+          router.push({ pathname: '/session', params: { id: session.id } });
+        }}
+      />
+    </View>
+  );
+}
+
+function Setup() {
+  const router = useRouter();
+  const theme = useTheme();
+  const training = useTraining();
+  const { active, list } = useDictionaries();
+
+  const [dictionaries, setDictionaries] = useState<DictionarySummary[]>([]);
+  // Null until the user chooses: the dictionary that is open in the word list.
+  const [chosenIds, setChosenIds] = useState<string[] | null>(null);
+  const [mode, setMode] = useState<TrainingModeId>(TRAINING_MODES[0].id);
+  const [scope, setScope] = useState<Scope>('due-new');
+  const [size, setSize] = useState<number | 'custom' | null>(20);
+  const [customSize, setCustomSize] = useState('');
+  const [maxNew, setMaxNew] = useState('');
+  const [shuffle, setShuffle] = useState(true);
+  const [prioritizeOverdue, setPrioritizeOverdue] = useState(true);
+  const [count, setCount] = useState(0);
+
+  useFocusEffect(useCallback(() => setDictionaries(list()), [list]));
+
+  const hasNew = scope !== 'due';
+  const customCount = parseCount(customSize);
+  const maxNewCount = parseCount(maxNew);
+  const problem =
+    size === 'custom' && !customCount
+      ? 'Enter how many words to train.'
+      : hasNew && maxNew.trim() !== '' && maxNewCount === null
+        ? 'Enter a whole number of new words, or leave it empty.'
+        : null;
+
+  const setup = useMemo(
+    (): TrainingSetup => ({
+      mode,
+      scope,
+      dictionaryIds: (chosenIds ?? [active.id]).filter((id) =>
+        dictionaries.some((dictionary) => dictionary.id === id)
+      ),
+      size: size === 'custom' ? customCount : size,
+      maxNew: hasNew ? maxNewCount : null,
+      shuffle,
+      prioritizeOverdue,
+    }),
+    [
+      mode,
+      scope,
+      chosenIds,
+      active.id,
+      dictionaries,
+      size,
+      customCount,
+      hasNew,
+      maxNewCount,
+      shuffle,
+      prioritizeOverdue,
+    ]
+  );
+  useFocusEffect(useCallback(() => setCount(training.countWords(setup)), [training, setup]));
+
+  const toggleDictionary = (id: string) =>
+    setChosenIds(
+      setup.dictionaryIds.includes(id)
+        ? setup.dictionaryIds.filter((other) => other !== id)
+        : [...setup.dictionaryIds, id]
+    );
+
+  const start = () => {
+    const result = training.startSession(setup);
+    if (result.status === 'started') {
+      router.push({ pathname: '/session', params: { id: result.id } });
+    } else {
+      setCount(training.countWords(setup));
+    }
+  };
+
+  const inputStyle = [
+    styles.input,
+    { color: theme.text, backgroundColor: theme.backgroundElement },
+  ];
+
+  return (
+    <>
+      <Section title="Mode">
+        <View style={styles.choices}>
+          {TRAINING_MODES.map(({ id, label }) => (
+            <Choice
+              key={id}
+              role="radio"
+              label={label}
+              selected={mode === id}
+              onPress={() => setMode(id)}
+            />
+          ))}
+        </View>
+      </Section>
+
+      <Section title="Dictionaries">
+        <View style={styles.choices}>
+          {dictionaries.map(({ id, name, wordCount }) => (
+            <Choice
+              key={id}
+              role="checkbox"
+              label={`${name} (${wordCount})`}
+              selected={setup.dictionaryIds.includes(id)}
+              onPress={() => toggleDictionary(id)}
+            />
+          ))}
+        </View>
+      </Section>
+
+      <Section title="Words">
+        <View style={styles.choices}>
+          {SCOPES.map(({ id, label }) => (
+            <Choice
+              key={id}
+              role="radio"
+              label={label}
+              selected={scope === id}
+              onPress={() => setScope(id)}
+            />
+          ))}
+        </View>
+        <ThemedText type="small" themeColor="textSecondary">
+          {SCOPES.find(({ id }) => id === scope)?.description}
+        </ThemedText>
+      </Section>
+
+      <Section title="Session size">
+        <View style={styles.choices}>
+          {SIZES.map((value) => (
+            <Choice
+              key={String(value)}
+              role="radio"
+              label={value === null ? 'No limit' : String(value)}
+              selected={size === value}
+              onPress={() => setSize(value)}
+            />
+          ))}
+          <Choice
+            role="radio"
+            label="Custom"
+            selected={size === 'custom'}
+            onPress={() => setSize('custom')}
+          />
+        </View>
+        {size === 'custom' && (
+          <TextInput
+            accessibilityLabel="Number of words"
+            placeholder="Number of words"
+            placeholderTextColor={theme.textSecondary}
+            keyboardType="number-pad"
+            value={customSize}
+            onChangeText={setCustomSize}
+            style={inputStyle}
+          />
+        )}
+      </Section>
+
+      {hasNew && (
+        <Section title="Most new words (optional)">
+          <TextInput
+            accessibilityLabel="Most new words"
+            placeholder="No limit"
+            placeholderTextColor={theme.textSecondary}
+            keyboardType="number-pad"
+            value={maxNew}
+            onChangeText={setMaxNew}
+            style={inputStyle}
+          />
+        </Section>
+      )}
+
+      <View style={styles.section}>
+        <Toggle label="Shuffle" value={shuffle} onChange={setShuffle} />
+        <Toggle
+          label="Longest overdue words first"
+          value={prioritizeOverdue}
+          onChange={setPrioritizeOverdue}
+        />
+      </View>
+
+      <View style={styles.section}>
+        <ThemedText accessibilityLiveRegion="polite" themeColor={problem ? 'danger' : 'text'}>
+          {problem ??
+            (setup.dictionaryIds.length === 0
+              ? 'Choose at least one dictionary.'
+              : count === 0
+                ? 'No words match these choices right now.'
+                : `${formatWordCount(count)} to train.`)}
+        </ThemedText>
+        <Button
+          label="Start"
+          primary
+          onPress={start}
+          disabled={problem !== null || count === 0}
+        />
+        <Button label="Review intervals" onPress={() => router.push('/intervals')} />
+      </View>
+    </>
+  );
+}
+
+function Section({ title, children }: PropsWithChildren<{ title: string }>) {
+  return (
+    <View style={styles.section}>
+      <ThemedText accessibilityRole="header" type="smallBold">
+        {title}
+      </ThemedText>
+      {children}
+    </View>
+  );
+}
+
+type ToggleProps = { label: string; value: boolean; onChange: (value: boolean) => void };
+
+function Toggle({ label, value, onChange }: ToggleProps) {
+  return (
+    <View style={styles.toggle}>
+      <ThemedText style={styles.toggleLabel}>{label}</ThemedText>
+      <Switch accessibilityLabel={label} value={value} onValueChange={onChange} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  scroll: {
+    width: '100%',
+    maxWidth: MaxContentWidth,
+  },
+  content: {
+    paddingHorizontal: Spacing.three,
+    gap: Spacing.four,
+  },
+  title: {
+    fontSize: 28,
+    lineHeight: 36,
+    fontWeight: 700,
+    paddingVertical: Spacing.two,
+  },
+  section: {
+    gap: Spacing.two,
+  },
+  choices: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.two,
+  },
+  input: {
+    minHeight: 48,
+    borderRadius: Spacing.two,
+    paddingHorizontal: Spacing.three,
+    fontSize: 16,
+  },
+  toggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 48,
+  },
+  toggleLabel: {
+    flex: 1,
+  },
+  bold: {
+    fontWeight: 700,
+  },
+});

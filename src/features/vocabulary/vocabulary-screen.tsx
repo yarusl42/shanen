@@ -7,8 +7,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
-import type { VocabularyEntry } from '@/db/schema';
+import type { ReviewState, VocabularyEntry } from '@/db/schema';
 import { useDictionaries } from '@/features/dictionaries/dictionary-provider';
+import { useTraining } from '@/features/training/training-provider';
 import { useTheme } from '@/hooks/use-theme';
 
 import { detectLanguage } from './text';
@@ -22,6 +23,10 @@ export function VocabularyScreen() {
   const { active } = useDictionaries();
   const { repository, query, setQuery } = useVocabulary();
   const [entries, setEntries] = useState<VocabularyEntry[]>([]);
+  const [progress, setProgress] = useState<{ byWord: Map<string, ReviewState[]>; now: number }>({
+    byWord: new Map(),
+    now: 0,
+  });
   const listRef = useRef<FlatList<VocabularyEntry>>(null);
 
   // Runs when the query changes and when returning from the entry screen.
@@ -29,6 +34,13 @@ export function VocabularyScreen() {
     useCallback(() => {
       setEntries(repository.search(query));
     }, [repository, query])
+  );
+
+  const training = useTraining();
+  useFocusEffect(
+    useCallback(() => {
+      setProgress({ byWord: training.getProgress(active.id), now: Date.now() });
+    }, [training, active.id])
   );
 
   // A new first entry means a new search or a just-added word: show it.
@@ -102,7 +114,14 @@ export function VocabularyScreen() {
           ref={listRef}
           data={entries}
           keyExtractor={(entry) => entry.id}
-          renderItem={({ item }) => <VocabularyItem entry={item} onPress={openEntry} />}
+          renderItem={({ item }) => (
+            <VocabularyItem
+              entry={item}
+              progress={progress.byWord.get(item.id)}
+              now={progress.now}
+              onPress={openEntry}
+            />
+          )}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           contentContainerStyle={[

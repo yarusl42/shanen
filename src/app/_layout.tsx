@@ -5,6 +5,7 @@ import { useColorScheme } from 'react-native';
 
 import { DatabaseProvider } from '@/db/database-provider';
 import { DictionaryProvider, useDictionaries } from '@/features/dictionaries/dictionary-provider';
+import { TrainingProvider } from '@/features/training/training-provider';
 import { TranslationProvider } from '@/features/translation/translation-provider';
 import { VocabularyProvider } from '@/features/vocabulary/vocabulary-provider';
 
@@ -17,9 +18,11 @@ export default function RootLayout() {
       <StatusBar style="auto" />
       <DatabaseProvider onSettled={SplashScreen.hide}>
         <DictionaryProvider>
-          <TranslationProvider>
-            <Screens />
-          </TranslationProvider>
+          <TrainingProvider>
+            <TranslationProvider>
+              <Screens />
+            </TranslationProvider>
+          </TrainingProvider>
         </DictionaryProvider>
       </DatabaseProvider>
     </ThemeProvider>
@@ -31,12 +34,14 @@ function Screens() {
   return (
     <VocabularyProvider dictionaryId={active.id}>
       <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="index" />
+        <Stack.Screen name="(tabs)" />
         <Stack.Screen name="entry" options={{ presentation: 'modal' }} />
         <Stack.Screen name="dictionaries" options={{ presentation: 'modal' }} />
         <Stack.Screen name="dictionary" options={{ presentation: 'modal' }} />
         <Stack.Screen name="import" options={{ presentation: 'modal' }} />
         <Stack.Screen name="translation" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="session" />
+        <Stack.Screen name="intervals" options={{ presentation: 'modal' }} />
       </Stack>
     </VocabularyProvider>
   );

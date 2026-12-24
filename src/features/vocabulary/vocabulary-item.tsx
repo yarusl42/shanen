@@ -2,17 +2,22 @@ import { Pressable, StyleSheet } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
-import type { VocabularyEntry } from '@/db/schema';
+import type { ReviewState, VocabularyEntry } from '@/db/schema';
+import { MasteryBar } from '@/features/training/mastery-bar';
 import { useTheme } from '@/hooks/use-theme';
 
 import { HebrewText } from './hebrew-text';
 
 type Props = {
   entry: VocabularyEntry;
+  /** Undefined for a word that was never reviewed. */
+  progress: ReviewState[] | undefined;
+  /** The time at which `progress` was read. */
+  now: number;
   onPress: (id: string) => void;
 };
 
-export function VocabularyItem({ entry, onPress }: Props) {
+export function VocabularyItem({ entry, progress, now, onPress }: Props) {
   const theme = useTheme();
 
   return (
@@ -36,6 +41,7 @@ export function VocabularyItem({ entry, onPress }: Props) {
           {entry.exampleEnglish}
         </ThemedText>
       )}
+      {progress !== undefined && <MasteryBar progress={progress} now={now} />}
     </Pressable>
   );
 }
