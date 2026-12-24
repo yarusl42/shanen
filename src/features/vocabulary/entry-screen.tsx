@@ -12,6 +12,9 @@ import {
 import { DialogScreen, dialogStyles } from '@/components/dialog-screen';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
+import { canTranslateInto } from '@/features/translation/draft-fields';
+import { TranslateButton } from '@/features/translation/translate-button';
+import { useDraftTranslation } from '@/features/translation/use-draft-translation';
 
 import { DuplicateNotice } from './duplicate-notice';
 import { EntryField } from './entry-field';
@@ -57,11 +60,25 @@ export function EntryScreen({ id, prefill = '' }: Props) {
   const editing = id !== undefined;
   const missing = (editing && existing === null) || problem?.status === 'not-found';
 
-  const setField = (field: keyof VocabularyDraft) => (value: string) => {
+  const setField = (field: keyof VocabularyDraft, value: string) => {
     setDraft((current) => ({ ...current, [field]: value }));
     // Messages, and the offer to save anyway, only apply to the words they were shown for.
     if (field === 'hebrew' || field === 'english') setProblem(null);
   };
+
+  const translation = useDraftTranslation(draft, setField);
+  const translateButton = (target: keyof VocabularyDraft) => (
+    <TranslateButton
+      label={
+        target === 'hebrew' || target === 'exampleHebrew'
+          ? 'Translate English to Hebrew'
+          : 'Translate Hebrew to English'
+      }
+      busy={translation.busyField === target}
+      disabled={translation.busyField !== null || !canTranslateInto(draft, target)}
+      onPress={() => translation.translateInto(target)}
+    />
+  );
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
@@ -117,11 +134,17 @@ export function EntryScreen({ id, prefill = '' }: Props) {
                 onSaveAnyway={() => save({ allowPartialDuplicate: true })}
               />
             )}
+            {translation.error !== null && (
+              <ThemedText themeColor="danger" accessibilityLiveRegion="polite">
+                {translation.error}
+              </ThemedText>
+            )}
             <EntryField
               label="Hebrew"
               language="hebrew"
               value={draft.hebrew}
-              onChangeText={setField('hebrew')}
+              onChangeText={(value) => setField('hebrew', value)}
+              action={translateButton('hebrew')}
               error={blankError('hebrew', 'Enter the Hebrew word or phrase.')}
               autoFocus={!editing && draft.hebrew === ''}
             />
@@ -129,7 +152,8 @@ export function EntryScreen({ id, prefill = '' }: Props) {
               label="English"
               language="english"
               value={draft.english}
-              onChangeText={setField('english')}
+              onChangeText={(value) => setField('english', value)}
+              action={translateButton('english')}
               error={blankError('english', 'Enter the English translation.')}
               autoFocus={!editing && draft.hebrew !== ''}
             />
@@ -137,13 +161,15 @@ export function EntryScreen({ id, prefill = '' }: Props) {
               label="Example sentence (optional)"
               language="hebrew"
               value={draft.exampleHebrew}
-              onChangeText={setField('exampleHebrew')}
+              onChangeText={(value) => setField('exampleHebrew', value)}
+              action={translateButton('exampleHebrew')}
             />
             <EntryField
               label="Example translation (optional)"
               language="english"
               value={draft.exampleEnglish}
-              onChangeText={setField('exampleEnglish')}
+              onChangeText={(value) => setField('exampleEnglish', value)}
+              action={translateButton('exampleEnglish')}
             />
             {editing && (
               <Pressable

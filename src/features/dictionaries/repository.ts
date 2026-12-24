@@ -1,10 +1,9 @@
 import { asc, count, eq, sql } from 'drizzle-orm';
 
-import { dictionary, setting, vocabulary, type Dictionary } from '@/db/schema';
+import { dictionary, vocabulary, type Dictionary } from '@/db/schema';
+import { getSetting, setSetting } from '@/db/settings';
 import type { AppDatabase } from '@/db/types';
 import { normalizeText } from '@/features/vocabulary/text';
-
-const ACTIVE_DICTIONARY_KEY = 'activeDictionaryId';
 
 export type DictionarySummary = Dictionary & { wordCount: number };
 
@@ -47,10 +46,7 @@ export function createDictionaryRepository(
   }
 
   function setActive(id: string) {
-    db.insert(setting)
-      .values({ key: ACTIVE_DICTIONARY_KEY, value: id })
-      .onConflictDoUpdate({ target: setting.key, set: { value: id } })
-      .run();
+    setSetting(db, 'activeDictionaryId', id);
   }
 
   return {
@@ -75,13 +71,11 @@ export function createDictionaryRepository(
      * dictionary becomes the selected one.
      */
     getActive(): Dictionary {
-      const [selected] = db
-        .select({ dictionary })
-        .from(setting)
-        .innerJoin(dictionary, eq(dictionary.id, setting.value))
-        .where(eq(setting.key, ACTIVE_DICTIONARY_KEY))
-        .all();
-      if (selected) return selected.dictionary;
+      const id = getSetting(db, 'activeDictionaryId');
+      if (id !== null) {
+        const [selected] = db.select().from(dictionary).where(eq(dictionary.id, id)).all();
+        if (selected) return selected;
+      }
 
       const [oldest] = db.select().from(dictionary).orderBy(...oldestFirst).limit(1).all();
       if (!oldest) throw new Error('There are no dictionaries');

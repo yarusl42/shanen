@@ -1,14 +1,20 @@
 # Hebrew–English learning app
 
-A personal, offline Android app for collecting Hebrew/English vocabulary. It is built in stages; the plan is in [docs/README.md](docs/README.md). Current stage: **02 — import and export** (several independent dictionaries; add, search, edit and delete words with optional examples; transfer a dictionary as a [JSON file](docs/dictionary-format.md)).
+A personal, offline Android app for collecting Hebrew/English vocabulary. It is built in stages; the plan is in [docs/README.md](docs/README.md). Current stage: **03 — on-device translation**. It has several independent dictionaries, words with optional examples, transfer of a dictionary as a [JSON file](docs/dictionary-format.md), and offline Hebrew–English translation.
 
-Everything is stored on the device in SQLite. There is no backend, account or API key.
+Everything is stored on the device in SQLite. There is no backend, account or API key. Translation uses Google ML Kit on the device; the network is only needed once, to download its Hebrew model.
 
 ## Develop
 
 ```bash
 npm install
 npx expo start      # press "a" for Android
+```
+
+Expo Go runs everything except translation, which needs native code from `modules/mlkit-translation`. For that, install a development build once, and again after native changes:
+
+```bash
+npx expo run:android
 ```
 
 Restart Metro after changing `babel.config.js` or `metro.config.js`.
@@ -38,6 +44,8 @@ The release build is signed with the template's debug key. That is fine for pers
 - `src/app/` — Expo Router screens: the word list and the add/edit dialog
 - `src/features/dictionaries/` — switching, creating, renaming and deleting dictionaries
 - `src/features/transfer/` — JSON file format, import preview, sharing and saving
+- `src/features/translation/` — translation service, model download, and the button in the word dialog
+- `modules/mlkit-translation/` — Android native module around ML Kit
 - `src/features/vocabulary/` — UI, repository, text normalization, duplicate rules and their tests
 - `src/db/` — Drizzle schema, migrations and seed
 

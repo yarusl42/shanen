@@ -3,6 +3,7 @@ import { SymbolView } from 'expo-symbols';
 import { useCallback, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 
+import { Button } from '@/components/button';
 import { DialogScreen } from '@/components/dialog-screen';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
@@ -36,7 +37,12 @@ export function DictionariesScreen() {
         data={dictionaries}
         keyExtractor={(dictionary) => dictionary.id}
         contentContainerStyle={styles.list}
-        ListFooterComponent={<TransferActions />}
+        ListFooterComponent={
+          <View style={styles.footer}>
+            <TransferActions />
+            <Button label="Offline translation" onPress={() => router.push('/translation')} />
+          </View>
+        }
         renderItem={({ item }) => {
           const selected = item.id === active.id;
           return (
@@ -86,6 +92,9 @@ const styles = StyleSheet.create({
   list: {
     padding: Spacing.three,
     gap: Spacing.two,
+  },
+  footer: {
+    gap: Spacing.four,
   },
   row: {
     flexDirection: 'row',

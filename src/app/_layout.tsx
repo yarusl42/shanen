@@ -5,6 +5,7 @@ import { useColorScheme } from 'react-native';
 
 import { DatabaseProvider } from '@/db/database-provider';
 import { DictionaryProvider, useDictionaries } from '@/features/dictionaries/dictionary-provider';
+import { TranslationProvider } from '@/features/translation/translation-provider';
 import { VocabularyProvider } from '@/features/vocabulary/vocabulary-provider';
 
 SplashScreen.preventAutoHideAsync();
@@ -16,7 +17,9 @@ export default function RootLayout() {
       <StatusBar style="auto" />
       <DatabaseProvider onSettled={SplashScreen.hide}>
         <DictionaryProvider>
-          <Screens />
+          <TranslationProvider>
+            <Screens />
+          </TranslationProvider>
         </DictionaryProvider>
       </DatabaseProvider>
     </ThemeProvider>
@@ -33,6 +36,7 @@ function Screens() {
         <Stack.Screen name="dictionaries" options={{ presentation: 'modal' }} />
         <Stack.Screen name="dictionary" options={{ presentation: 'modal' }} />
         <Stack.Screen name="import" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="translation" options={{ presentation: 'modal' }} />
       </Stack>
     </VocabularyProvider>
   );
