@@ -78,6 +78,8 @@ export const trainingSession = sqliteTable('training_session', {
   /** Training time without long breaks, up to `lastActivityAt`. */
   activeMs: integer('active_ms').notNull(),
   lastActivityAt: integer('last_activity_at').notNull(),
+  /** The chosen dictionaries, also the source of wrong answer choices. Null before stage 05. */
+  dictionaryIds: text('dictionary_ids', { mode: 'json' }).$type<string[]>(),
 });
 
 export const sessionItem = sqliteTable(
@@ -97,6 +99,11 @@ export const sessionItem = sqliteTable(
     /** Set by the first attempt and never changed afterwards. */
     firstOutcome: text('first_outcome', { enum: ['correct', 'incorrect'] }),
     attempts: integer('attempts').notNull(),
+    /**
+     * Vocabulary ids of the answer choices on screen, in order, so that leaving and coming back
+     * shows the same ones. Null until the next attempt is shown, and in modes without choices.
+     */
+    choiceIds: text('choice_ids', { mode: 'json' }).$type<string[]>(),
   },
   (table) => [
     uniqueIndex('session_item_unique_idx').on(table.sessionId, table.vocabularyId, table.mode),

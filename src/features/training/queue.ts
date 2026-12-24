@@ -19,7 +19,7 @@ export type Candidate = { vocabularyId: string; progress: Progress | null };
 /** Skipping becomes possible after this many wrong answers. */
 export const SKIP_AFTER = 3;
 
-function shuffled<T>(items: T[], random: Random): T[] {
+export function shuffled<T>(items: T[], random: Random): T[] {
   const result = [...items];
   for (let i = result.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));

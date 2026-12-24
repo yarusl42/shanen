@@ -245,3 +245,89 @@ describe('interval settings', () => {
     expect(() => training.setLadder([1])).toThrow();
   });
 });
+
+describe('text recognition', () => {
+  const RECOGNITION = { mode: 'TEXT_RECOGNITION' } as const;
+
+  it('schedules on its own and leaves the flashcards alone', () => {
+    const { db, clock, start, answer, stateOf } = setup(4);
+    const flashcards = start();
+    for (let i = 0; i < 4; i++) answer(flashcards, 'correct');
+    const before = db.select().from(reviewState).all();
+
+    const id = start({ ...RECOGNITION, scope: 'new', size: 1 });
+    answer(id, 'incorrect');
+    answer(id, 'correct');
+    expect(stateOf('TEXT_RECOGNITION')).toMatchObject({ stage: 2, nextReviewAt: clock.now + DAY });
+    expect(db.select().from(reviewState).all().filter(({ mode }) => mode !== RECOGNITION.mode)).toEqual(
+      before
+    );
+  });
+
+  it('shares the skip rule', () => {
+    const { start, answer, current, training } = setup(2);
+    const id = start({ ...RECOGNITION, size: 1 });
+    for (let i = 0; i < 3; i++) {
+      expect(current(id).canSkip).toBe(false);
+      answer(id, 'incorrect');
+    }
+    expect(training.skip(current(id).item.id)).toBe(true);
+    expect(training.getSessionView(id)?.summary).toMatchObject({ skipped: 1, firstCorrect: 0 });
+  });
+
+  it('keeps the choices of an attempt over a restart and renews them for the next one', () => {
+    const { db, deps, start, answer, current } = setup(6);
+    const id = start({ ...RECOGNITION, size: 1 });
+    const { choices, entry } = current(id);
+    expect(choices).toHaveLength(4);
+    expect(choices.filter((choice) => choice.id === entry.id)).toEqual([
+      { id: entry.id, label: entry.english },
+    ]);
+    const restarted = createTrainingRepository(db, { ...deps, random: () => 0.9 });
+    expect(restarted.getSessionView(id)!.current!.choices).toEqual(choices);
+
+    answer(id, 'incorrect');
+    expect(restarted.getSessionView(id)!.current!.choices).not.toEqual(choices);
+  });
+
+  it('takes choices from the chosen dictionaries only', () => {
+    const { start, current } = setup(2, 5);
+    const labels = current(start(RECOGNITION)).choices.map(({ label }) => label);
+    expect(labels.sort()).toEqual(['A0', 'A1']);
+  });
+
+  it('leaves out words without a fair wrong answer, and says how many', () => {
+    const { training, start } = setup(1, 1);
+    const options = {
+      ...RECOGNITION,
+      dictionaryIds: ['A', 'B'],
+      scope: 'due-new',
+      size: null,
+      maxNew: null,
+      shuffle: false,
+      prioritizeOverdue: false,
+    } as const;
+    // Both dictionaries translate the same Hebrew word, so neither translation is wrong.
+    expect(training.countWords({ ...options, dictionaryIds: ['A', 'B'] })).toEqual({
+      count: 0,
+      unavailable: 2,
+    });
+    expect(() => start(RECOGNITION)).toThrow('empty');
+    expect(
+      training.countWords({ ...options, dictionaryIds: ['A'], mode: 'FLASHCARD_HE_EN' })
+    ).toEqual({ count: 1, unavailable: 0 });
+  });
+
+  it('drops a word that loses its last wrong answer during the session', () => {
+    const { start, current, words, training } = setup(2);
+    const id = start(RECOGNITION);
+    const other = current(id).choices.find((choice) => choice.id !== current(id).entry.id)!;
+    words.remove(other.id);
+    expect(training.getSessionView(id)).toMatchObject({
+      session: { status: 'finished' },
+      current: null,
+      summary: { planned: 0 },
+    });
+    expect(training.getActiveSessionId()).toBeNull();
+  });
+});

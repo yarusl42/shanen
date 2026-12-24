@@ -1,6 +1,6 @@
 # Hebrew–English learning app
 
-A personal, offline Android app for collecting Hebrew/English vocabulary. It is built in stages; the plan is in [docs/README.md](docs/README.md). Current stage: **04 — review engine and flashcards**. It has several independent dictionaries, words with optional examples, transfer of a dictionary as a [JSON file](docs/dictionary-format.md), offline Hebrew–English translation, and timed review with flashcards in both directions.
+A personal, offline Android app for collecting Hebrew/English vocabulary. It is built in stages; the plan is in [docs/README.md](docs/README.md). Current stage: **05 — text recognition**. It has several independent dictionaries, words with optional examples, transfer of a dictionary as a [JSON file](docs/dictionary-format.md), offline Hebrew–English translation, and timed review with flashcards in both directions and multiple choice.
 
 Everything is stored on the device in SQLite. There is no backend, account or API key. Translation uses Google ML Kit on the device; the network is only needed once, to download its Hebrew model.
 
@@ -45,7 +45,7 @@ The release build is signed with the template's debug key. That is fine for pers
 - `src/features/dictionaries/` — switching, creating, renaming and deleting dictionaries
 - `src/features/transfer/` — JSON file format, import preview, sharing and saving
 - `src/features/translation/` — translation service, model download, and the button in the word dialog
-- `src/features/training/` — review scheduler, session queue, flashcards and summary
+- `src/features/training/` — review scheduler, session queue, exercises and summary
 - `modules/mlkit-translation/` — Android native module around ML Kit
 - `src/features/vocabulary/` — UI, repository, text normalization, duplicate rules and their tests
 - `src/db/` — Drizzle schema, migrations and seed

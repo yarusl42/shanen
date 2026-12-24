@@ -9,11 +9,12 @@ import { useTheme } from '@/hooks/use-theme';
 
 import { Flashcard } from './flashcard';
 import { getMode } from './modes';
+import { Recognition } from './recognition';
 import type { SessionView } from './repository';
 import { useTraining } from './training-provider';
 
 /** The component that runs each kind of exercise. */
-const EXERCISES = { flashcard: Flashcard };
+const EXERCISES = { flashcard: Flashcard, recognition: Recognition };
 
 /** Runs a session, then shows its summary. Leaving the screen keeps the session for later. */
 export function SessionScreen({ id }: { id: string }) {
@@ -82,8 +83,8 @@ export function SessionScreen({ id }: { id: string }) {
         card={current}
         onAnswer={(outcome) => {
           training.submit(item.id, item.attempts + 1, outcome);
-          refresh();
         }}
+        onNext={refresh}
         onSkip={() => {
           training.skip(item.id);
           refresh();

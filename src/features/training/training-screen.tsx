@@ -15,7 +15,7 @@ import { useTheme } from '@/hooks/use-theme';
 
 import { getMode, TRAINING_MODES, type TrainingModeId } from './modes';
 import type { Scope } from './queue';
-import type { SessionView, TrainingSetup } from './repository';
+import type { SessionView, TrainingSetup, WordCount } from './repository';
 import { useTraining } from './training-provider';
 
 const SCOPES: { id: Scope; label: string; description: string }[] = [
@@ -109,7 +109,7 @@ function Setup() {
   const [maxNew, setMaxNew] = useState('');
   const [shuffle, setShuffle] = useState(true);
   const [prioritizeOverdue, setPrioritizeOverdue] = useState(true);
-  const [count, setCount] = useState(0);
+  const [{ count, unavailable }, setCount] = useState<WordCount>({ count: 0, unavailable: 0 });
 
   useFocusEffect(useCallback(() => setDictionaries(list()), [list]));
 
@@ -282,6 +282,12 @@ function Setup() {
                 ? 'No words match these choices right now.'
                 : `${formatWordCount(count)} to train.`)}
         </ThemedText>
+        {unavailable > 0 && (
+          <ThemedText type="small" themeColor="textSecondary">
+            {formatWordCount(unavailable)} left out: this mode needs another word with a different
+            meaning in the chosen dictionaries, to offer as a wrong answer.
+          </ThemedText>
+        )}
         <Button
           label="Start"
           primary

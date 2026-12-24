@@ -5,6 +5,12 @@
 export const TRAINING_MODES = [
   { id: 'FLASHCARD_HE_EN', label: 'Hebrew → English', exercise: 'flashcard', prompt: 'hebrew' },
   { id: 'FLASHCARD_EN_HE', label: 'English → Hebrew', exercise: 'flashcard', prompt: 'english' },
+  {
+    id: 'TEXT_RECOGNITION',
+    label: 'Hebrew → choose English',
+    exercise: 'recognition',
+    prompt: 'hebrew',
+  },
 ] as const;
 
 export type TrainingMode = (typeof TRAINING_MODES)[number];

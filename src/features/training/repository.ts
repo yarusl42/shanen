@@ -15,7 +15,8 @@ import {
 import { getSetting, setSetting } from '@/db/settings';
 import type { AppDatabase } from '@/db/types';
 
-import type { TrainingModeId } from './modes';
+import { createChoicePool, type AnswerChoice, type ChoicePool } from './choices';
+import { getMode, type TrainingModeId } from './modes';
 import {
   requeuePosition,
   selectWords,
@@ -45,6 +46,8 @@ export type CurrentCard = {
   canSkip: boolean;
   /** The word is not due, so the answer will not change its schedule. */
   practice: boolean;
+  /** In the order to show them; the correct one has the id of `entry`. Empty for flashcards. */
+  choices: AnswerChoice[];
 };
 
 export type SessionView = {
@@ -52,6 +55,13 @@ export type SessionView = {
   /** Null once the session is over. */
   current: CurrentCard | null;
   summary: SessionSummary;
+};
+
+export type WordCount = {
+  /** Words that a session would have. */
+  count: number;
+  /** Words in the chosen scope that have no fair wrong answer to offer in this mode. */
+  unavailable: number;
 };
 
 /** Longer pauses between two answers do not count as training time. */
@@ -93,6 +103,33 @@ export function createTrainingRepository(
       .where(inArray(vocabulary.dictionaryId, dictionaryIds))
       .orderBy(asc(vocabulary.createdAt), asc(sql`${vocabulary}.rowid`))
       .all();
+  }
+
+  /** Reads every dictionary, to know all accepted translations; choices come from the given ones. */
+  function loadChoicePool(tx: AppDatabase, dictionaryIds: string[]): ChoicePool {
+    const entries = tx
+      .select({
+        id: vocabulary.id,
+        dictionaryId: vocabulary.dictionaryId,
+        hebrewNormalized: vocabulary.hebrewNormalized,
+        english: vocabulary.english,
+      })
+      .from(vocabulary)
+      .all();
+    return createChoicePool(entries, dictionaryIds);
+  }
+
+  /** Splits the words of a setup by whether its mode can ask them. */
+  function getAskable({ dictionaryIds, mode }: TrainingSetup) {
+    const candidates = getCandidates(dictionaryIds, mode);
+    if (getMode(mode).exercise !== 'recognition') return { askable: candidates, unavailable: [] };
+    const pool = loadChoicePool(db, dictionaryIds);
+    const askable: Candidate[] = [];
+    const unavailable: Candidate[] = [];
+    for (const candidate of candidates) {
+      (pool.canAsk(candidate.vocabularyId) ? askable : unavailable).push(candidate);
+    }
+    return { askable, unavailable };
   }
 
   function getPendingItem(tx: AppDatabase, itemId: string): SessionItem | null {
@@ -145,6 +182,30 @@ export function createTrainingRepository(
       .run();
   }
 
+  /**
+   * Makes sure that the first pending item has usable answer choices, and returns them. A word that
+   * lost its last fair wrong answer, because other words were edited or deleted during the session,
+   * leaves the session in the same way as a deleted word.
+   */
+  function prepareChoices(tx: AppDatabase, session: TrainingSession): AnswerChoice[] {
+    const pool = loadChoicePool(tx, session.dictionaryIds ?? []);
+    for (const item of getPending(tx, session.id)) {
+      const shown = item.choiceIds && pool.restore(item.vocabularyId, item.choiceIds);
+      if (shown) return shown;
+      const choices = pool.pick(item.vocabularyId, random);
+      if (choices) {
+        tx.update(sessionItem)
+          .set({ choiceIds: choices.map(({ id }) => id) })
+          .where(eq(sessionItem.id, item.id))
+          .run();
+        return choices;
+      }
+      tx.delete(sessionItem).where(eq(sessionItem.id, item.id)).run();
+    }
+    close(tx, session.id, 'finished', now());
+    return [];
+  }
+
   /** Completes an item once: new progress, its event, and the end of the session if it was last. */
   function finalize(tx: AppDatabase, item: SessionItem, result: ReviewResult, timestamp: number) {
     const [progress] = tx
@@ -195,13 +256,14 @@ export function createTrainingRepository(
     },
 
     /** How many words a session with this setup would have right now. */
-    countWords(setup: TrainingSetup): number {
-      return selectWords(
-        getCandidates(setup.dictionaryIds, setup.mode),
-        { ...setup, shuffle: false },
-        now(),
-        random
-      ).length;
+    countWords(setup: TrainingSetup): WordCount {
+      const { askable, unavailable } = getAskable(setup);
+      const options = { ...setup, shuffle: false };
+      const unlimited = { ...options, size: null, maxNew: null };
+      return {
+        count: selectWords(askable, options, now(), random).length,
+        unavailable: selectWords(unavailable, unlimited, now(), random).length,
+      };
     },
 
     /** Takes a snapshot of the matching words. Only one session can be active at a time. */
@@ -217,12 +279,7 @@ export function createTrainingRepository(
           .all();
         if (active.length > 0) return { status: 'already-active' };
 
-        const words = selectWords(
-          getCandidates(setup.dictionaryIds, setup.mode),
-          setup,
-          timestamp,
-          random
-        );
+        const words = selectWords(getAskable(setup).askable, setup, timestamp, random);
         if (words.length === 0) return { status: 'empty' };
 
         const id = newId();
@@ -234,6 +291,7 @@ export function createTrainingRepository(
             startedAt: timestamp,
             activeMs: 0,
             lastActivityAt: timestamp,
+            dictionaryIds: setup.dictionaryIds,
           })
           .run();
         const items = words.map((vocabularyId, position) => ({
@@ -276,8 +334,14 @@ export function createTrainingRepository(
     },
 
     getSessionView(id: string): SessionView | null {
-      const session = getSession(db, id);
-      if (!session) return null;
+      const stored = getSession(db, id);
+      if (!stored) return null;
+      const choices =
+        stored.status === 'active' && getMode(stored.mode).exercise === 'recognition'
+          ? db.transaction((tx) => prepareChoices(tx, stored))
+          : [];
+      // Preparing the choices can finish the session.
+      const session = getSession(db, id) ?? stored;
       const items = db.select().from(sessionItem).where(eq(sessionItem.sessionId, id)).all();
       const summary = summarize(items);
 
@@ -305,6 +369,7 @@ export function createTrainingRepository(
             // A pending item has only wrong answers.
             canSkip: row.item.attempts >= SKIP_AFTER,
             practice: !isDue(row.progress, now()),
+            choices,
           };
         }
       }
@@ -330,7 +395,7 @@ export function createTrainingRepository(
             createdAt: timestamp,
           })
           .run();
-        const changes: Partial<SessionItem> = { attempts: attemptNumber };
+        const changes: Partial<SessionItem> = { attempts: attemptNumber, choiceIds: null };
         if (item.firstOutcome === null) changes.firstOutcome = outcome;
         if (outcome === 'incorrect') {
           const others = getPending(tx, item.sessionId).filter((other) => other.id !== itemId);
