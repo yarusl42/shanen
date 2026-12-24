@@ -1,6 +1,6 @@
 # Hebrew–English learning app
 
-A personal, offline Android app for collecting Hebrew/English vocabulary. It is built in stages; the plan is in [docs/README.md](docs/README.md). Current stage: **00 — MVP** (one dictionary; add, search, edit and delete words with optional examples).
+A personal, offline Android app for collecting Hebrew/English vocabulary. It is built in stages; the plan is in [docs/README.md](docs/README.md). Current stage: **01 — dictionaries** (several independent dictionaries; add, search, edit and delete words with optional examples).
 
 Everything is stored on the device in SQLite. There is no backend, account or API key.
 
@@ -36,6 +36,7 @@ The release build is signed with the template's debug key. That is fine for pers
 ## Layout
 
 - `src/app/` — Expo Router screens: the word list and the add/edit dialog
+- `src/features/dictionaries/` — switching, creating, renaming and deleting dictionaries
 - `src/features/vocabulary/` — UI, repository, text normalization, duplicate rules and their tests
 - `src/db/` — Drizzle schema, migrations and seed
 

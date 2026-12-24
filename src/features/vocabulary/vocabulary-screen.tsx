@@ -8,6 +8,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import type { VocabularyEntry } from '@/db/schema';
+import { useDictionaries } from '@/features/dictionaries/dictionary-provider';
 import { useTheme } from '@/hooks/use-theme';
 
 import { detectLanguage } from './text';
@@ -18,6 +19,7 @@ export function VocabularyScreen() {
   const router = useRouter();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const { active } = useDictionaries();
   const { repository, query, setQuery } = useVocabulary();
   const [entries, setEntries] = useState<VocabularyEntry[]>([]);
   const listRef = useRef<FlatList<VocabularyEntry>>(null);
@@ -46,9 +48,21 @@ export function VocabularyScreen() {
         { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right },
       ]}>
       <View style={styles.content}>
-        <ThemedText accessibilityRole="header" style={styles.title}>
-          Vocabulary
-        </ThemedText>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Dictionary: ${active.name}`}
+          accessibilityHint="Opens the list of dictionaries"
+          onPress={() => router.push('/dictionaries')}
+          style={({ pressed }) => [styles.switcher, pressed && styles.pressed]}>
+          <ThemedText numberOfLines={1} style={styles.title}>
+            {active.name}
+          </ThemedText>
+          <SymbolView
+            name={{ ios: 'chevron.down', android: 'expand_more', web: 'expand_more' }}
+            tintColor={theme.textSecondary}
+            size={28}
+          />
+        </Pressable>
         <View style={styles.searchRow}>
           <TextInput
             accessibilityLabel="Search Hebrew or English"
@@ -127,6 +141,14 @@ const styles = StyleSheet.create({
     fontSize: 28,
     lineHeight: 36,
     fontWeight: 700,
+    flexShrink: 1,
+  },
+  switcher: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+    gap: Spacing.one,
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
   },

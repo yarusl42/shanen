@@ -3,18 +3,15 @@ import { useRef, useState } from 'react';
 import {
   Alert,
   Keyboard,
-  KeyboardAvoidingView,
   Pressable,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
-  View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { DialogScreen, dialogStyles } from '@/components/dialog-screen';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 
 import { DuplicateNotice } from './duplicate-notice';
 import { EntryField } from './entry-field';
@@ -41,7 +38,6 @@ function newDraft(prefill: string): VocabularyDraft {
 
 export function EntryScreen({ id, prefill = '' }: Props) {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { repository, setQuery } = useVocabulary();
   const scrollRef = useRef<ScrollViewInstance>(null);
 
@@ -102,30 +98,18 @@ export function EntryScreen({ id, prefill = '' }: Props) {
     problem?.status === 'invalid' && problem.blank.includes(side) ? message : undefined;
 
   return (
-    <ThemedView
-      style={[
-        styles.screen,
-        { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right },
-      ]}>
-      <KeyboardAvoidingView behavior="padding" style={styles.content}>
-        <View style={styles.bar}>
-          <BarButton label="Cancel" onPress={close} />
-          <ThemedText accessibilityRole="header" numberOfLines={1} style={styles.title}>
-            {editing ? 'Edit word' : 'Add word'}
-          </ThemedText>
-          {missing ? (
-            <View style={styles.barButton} />
-          ) : (
-            <BarButton label="Save" onPress={() => save()} />
-          )}
-        </View>
+    <DialogScreen
+      title={editing ? 'Edit word' : 'Add word'}
+      closeLabel="Cancel"
+      onClose={close}
+      action={missing ? undefined : { label: 'Save', onPress: () => save() }}>
         {missing ? (
           <ThemedText style={styles.missing}>This entry no longer exists.</ThemedText>
         ) : (
           <ScrollView
             ref={scrollRef}
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={[styles.form, { paddingBottom: insets.bottom + Spacing.four }]}>
+            contentContainerStyle={dialogStyles.form}>
             {problem?.status === 'duplicate' && (
               <DuplicateNotice
                 duplicate={problem.duplicate}
@@ -165,77 +149,21 @@ export function EntryScreen({ id, prefill = '' }: Props) {
               <Pressable
                 accessibilityRole="button"
                 onPress={confirmDelete}
-                style={({ pressed }) => [styles.delete, pressed && styles.pressed]}>
-                <ThemedText themeColor="danger" style={styles.barLabel}>
+                style={({ pressed }) => [dialogStyles.delete, pressed && dialogStyles.pressed]}>
+                <ThemedText themeColor="danger" style={dialogStyles.label}>
                   Delete entry
                 </ThemedText>
               </Pressable>
             )}
           </ScrollView>
         )}
-      </KeyboardAvoidingView>
-    </ThemedView>
-  );
-}
-
-function BarButton({ label, onPress }: { label: string; onPress: () => void }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [styles.barButton, pressed && styles.pressed]}>
-      <ThemedText themeColor="accent" style={styles.barLabel}>
-        {label}
-      </ThemedText>
-    </Pressable>
+    </DialogScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  content: {
-    flex: 1,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-  },
-  bar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: Spacing.one,
-  },
-  barButton: {
-    minWidth: 80,
-    minHeight: 56,
-    paddingHorizontal: Spacing.two,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  barLabel: {
-    fontWeight: 700,
-  },
-  title: {
-    flex: 1,
-    textAlign: 'center',
-    fontSize: 18,
-    fontWeight: 700,
-  },
-  form: {
-    padding: Spacing.three,
-    gap: Spacing.three,
-  },
-  delete: {
-    minHeight: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   missing: {
     padding: Spacing.four,
     textAlign: 'center',
-  },
-  pressed: {
-    opacity: 0.6,
   },
 });

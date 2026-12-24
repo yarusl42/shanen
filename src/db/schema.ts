@@ -32,4 +32,11 @@ export const vocabulary = sqliteTable(
   ]
 );
 
+/** Small app-wide values that must stay consistent with the data, such as the active dictionary. */
+export const setting = sqliteTable('setting', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+});
+
+export type Dictionary = typeof dictionary.$inferSelect;
 export type VocabularyEntry = typeof vocabulary.$inferSelect;
