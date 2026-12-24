@@ -5,8 +5,8 @@ import { checkFileSize, decodeFile } from './format';
 
 const MIME_TYPE = 'application/json';
 
-/** Opens the system file picker. Returns null when the user cancels. */
-export async function pickDictionaryFile(): Promise<{ name: string; text: string } | null> {
+/** Lets the user pick a file and returns its text, or null when they cancel. */
+export async function pickDictionaryFile(): Promise<string | null> {
   // Any type: Android reports JSON files as text/plain or octet-stream depending on their source.
   const picked = await File.pickFileAsync({ mimeTypes: '*/*' });
   if (picked.canceled) return null;
@@ -14,7 +14,7 @@ export async function pickDictionaryFile(): Promise<{ name: string; text: string
   checkFileSize(file.size);
   const bytes = await file.bytes();
   checkFileSize(bytes.length); // Some providers do not report the size beforehand.
-  return { name: file.name, text: decodeFile(bytes) };
+  return decodeFile(bytes);
 }
 
 /** Opens the share sheet with a temporary copy in the cache directory. */

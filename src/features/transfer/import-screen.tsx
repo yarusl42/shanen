@@ -16,7 +16,8 @@ import { pickDictionaryFile } from './files';
 import { parseDictionaryFile, TransferError, type InvalidEntry } from './format';
 
 type Preview = {
-  fileName: string;
+  /** The name stored in the file. Android does not reliably give the name of the file itself. */
+  sourceName: string | null;
   plan: PlannedImport[];
   invalid: InvalidEntry[];
 };
@@ -42,11 +43,11 @@ export function ImportScreen() {
   const choose = async () => {
     setBusy(true);
     try {
-      const file = await pickDictionaryFile();
-      if (file === null) return;
-      const { valid, invalid } = parseDictionaryFile(file.text);
+      const text = await pickDictionaryFile();
+      if (text === null) return;
+      const { dictionaryName, valid, invalid } = parseDictionaryFile(text);
       const plan = repository.planImport(valid.map(({ draft }) => draft));
-      setStep({ name: 'preview', preview: { fileName: file.name, plan, invalid } });
+      setStep({ name: 'preview', preview: { sourceName: dictionaryName, plan, invalid } });
     } catch (error) {
       if (!(error instanceof TransferError)) console.error('Could not read the file', error);
       setStep({
@@ -185,9 +186,11 @@ function ImportPreview({ dictionaryName, preview, error, onCancel, onConfirm }: 
         stickySectionHeadersEnabled={false}
         ListHeaderComponent={
           <View style={styles.summary}>
-            <ThemedText type="small" themeColor="textSecondary">
-              {preview.fileName}
-            </ThemedText>
+            {preview.sourceName !== null && (
+              <ThemedText type="small" themeColor="textSecondary">
+                From “{preview.sourceName}”
+              </ThemedText>
+            )}
             <ThemedText style={styles.bold}>
               {total === 0
                 ? 'There is nothing to add.'
