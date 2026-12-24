@@ -6,19 +6,22 @@ import { useTheme } from '@/hooks/use-theme';
 
 type Props = {
   label: string;
-  selected: boolean;
-  /** `radio` when exactly one of a group can be selected. */
-  role: 'radio' | 'checkbox';
+  selected?: boolean;
+  /** `radio` when exactly one of a group can be selected, `button` when there is no selection. */
+  role: 'radio' | 'checkbox' | 'button';
+  /** Read out instead of the label. */
+  accessibilityLabel?: string;
   onPress: () => void;
 };
 
-export function Choice({ label, selected, role, onPress }: Props) {
+export function Choice({ label, selected = false, role, accessibilityLabel, onPress }: Props) {
   const theme = useTheme();
 
   return (
     <Pressable
       accessibilityRole={role}
-      accessibilityState={{ checked: selected }}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={role === 'button' ? undefined : { checked: selected }}
       onPress={onPress}
       style={({ pressed }) => [
         styles.choice,

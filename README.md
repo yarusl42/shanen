@@ -1,6 +1,6 @@
 # Hebrew–English learning app
 
-A personal, offline Android app for collecting Hebrew/English vocabulary. It is built in stages; the plan is in [docs/README.md](docs/README.md). Current stage: **05 — text recognition**. It has several independent dictionaries, words with optional examples, transfer of a dictionary as a [JSON file](docs/dictionary-format.md), offline Hebrew–English translation, and timed review with flashcards in both directions and multiple choice.
+A personal, offline Android app for collecting Hebrew/English vocabulary. It is built in stages; the plan is in [docs/README.md](docs/README.md). Current stage: **06 — review reminders**. It has several independent dictionaries, words with optional examples, transfer of a dictionary as a [JSON file](docs/dictionary-format.md), offline Hebrew–English translation, and timed review with flashcards in both directions and multiple choice, and optional local reminders when reviews are due.
 
 Everything is stored on the device in SQLite. There is no backend, account or API key. Translation uses Google ML Kit on the device; the network is only needed once, to download its Hebrew model.
 
@@ -32,7 +32,7 @@ npm run lint
 Needs a JDK and the Android SDK. The APK contains the JavaScript bundle, so it runs without a development server or network.
 
 ```bash
-npx expo prebuild --platform android
+npx expo prebuild --platform android   # again after changing app.json or native packages
 cd android && ./gradlew app:assembleRelease -PreactNativeArchitectures=arm64-v8a
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
@@ -46,6 +46,7 @@ The release build is signed with the template's debug key. That is fine for pers
 - `src/features/transfer/` — JSON file format, import preview, sharing and saving
 - `src/features/translation/` — translation service, model download, and the button in the word dialog
 - `src/features/training/` — review scheduler, session queue, exercises and summary
+- `src/features/reminders/` — planning, scheduling and settings of local review reminders
 - `modules/mlkit-translation/` — Android native module around ML Kit
 - `src/features/vocabulary/` — UI, repository, text normalization, duplicate rules and their tests
 - `src/db/` — Drizzle schema, migrations and seed

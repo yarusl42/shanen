@@ -1,4 +1,4 @@
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState, type PropsWithChildren } from 'react';
 import { ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -34,7 +34,25 @@ const SIZES = [10, 20, 30, 50, null] as const;
 /** Reads a whole number, or null when the text is not one. */
 const parseCount = (text: string) => (/^\d{1,6}$/.test(text.trim()) ? Number(text) : null);
 
+/** What a tapped reminder asks to train. */
+type Preset = { modes: TrainingModeId[]; dictionaryIds: string[] };
+
+/** Set when the screen was opened from a reminder; see `ReminderProvider`. */
+type Params = { reminder?: string; modes?: string; dictionaries?: string };
+
+function readPreset({ reminder, modes = '', dictionaries = '' }: Params): Preset | null {
+  if (!reminder) return null;
+  const ids = modes.split(',');
+  return {
+    modes: TRAINING_MODES.map(({ id }) => id)
+      .filter((id) => ids.includes(id))
+      .sort((a, b) => ids.indexOf(a) - ids.indexOf(b)),
+    dictionaryIds: dictionaries.split(',').filter((id) => id !== ''),
+  };
+}
+
 export function TrainingScreen() {
+  const params = useLocalSearchParams<Params>();
   const insets = useSafeAreaInsets();
   const training = useTraining();
   const [unfinished, setUnfinished] = useState<SessionView | null>(null);
@@ -58,7 +76,10 @@ export function TrainingScreen() {
         <ThemedText accessibilityRole="header" style={styles.title}>
           Training
         </ThemedText>
-        {unfinished ? <Unfinished view={unfinished} onEnded={refresh} /> : <Setup />}
+        {unfinished ? <Unfinished view={unfinished} onEnded={refresh} /> : (
+          // A new reminder starts the form over with its choices.
+          <Setup key={params.reminder ?? ''} preset={readPreset(params)} />
+        )}
       </ScrollView>
     </ThemedView>
   );
@@ -93,7 +114,7 @@ function Unfinished({ view, onEnded }: { view: SessionView; onEnded: () => void 
   );
 }
 
-function Setup() {
+function Setup({ preset }: { preset: Preset | null }) {
   const router = useRouter();
   const theme = useTheme();
   const training = useTraining();
@@ -101,9 +122,11 @@ function Setup() {
 
   const [dictionaries, setDictionaries] = useState<DictionarySummary[]>([]);
   // Null until the user chooses: the dictionary that is open in the word list.
-  const [chosenIds, setChosenIds] = useState<string[] | null>(null);
-  const [mode, setMode] = useState<TrainingModeId>(TRAINING_MODES[0].id);
-  const [scope, setScope] = useState<Scope>('due-new');
+  const [chosenIds, setChosenIds] = useState<string[] | null>(
+    preset && preset.dictionaryIds.length > 0 ? preset.dictionaryIds : null
+  );
+  const [mode, setMode] = useState<TrainingModeId>(preset?.modes[0] ?? TRAINING_MODES[0].id);
+  const [scope, setScope] = useState<Scope>(preset ? 'due' : 'due-new');
   const [size, setSize] = useState<number | 'custom' | null>(20);
   const [customSize, setCustomSize] = useState('');
   const [maxNew, setMaxNew] = useState('');
@@ -186,6 +209,12 @@ function Setup() {
             />
           ))}
         </View>
+        {preset !== null && preset.modes.length > 1 && (
+          <ThemedText type="small" themeColor="textSecondary">
+            Reviews are due in {preset.modes.length} modes:{' '}
+            {preset.modes.map((id) => getMode(id).label).join(', ')}. Choose which to train first.
+          </ThemedText>
+        )}
       </Section>
 
       <Section title="Dictionaries">
@@ -295,6 +324,7 @@ function Setup() {
           disabled={problem !== null || count === 0}
         />
         <Button label="Review intervals" onPress={() => router.push('/intervals')} />
+        <Button label="Reminders" onPress={() => router.push('/reminders')} />
       </View>
     </>
   );
