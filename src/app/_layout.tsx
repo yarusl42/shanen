@@ -5,6 +5,7 @@ import { useColorScheme } from 'react-native';
 
 import { DatabaseProvider } from '@/db/database-provider';
 import { DictionaryProvider, useDictionaries } from '@/features/dictionaries/dictionary-provider';
+import { PhoneticsProvider } from '@/features/phonetics/phonetics-provider';
 import { ReminderProvider } from '@/features/reminders/reminder-provider';
 import { TrainingProvider } from '@/features/training/training-provider';
 import { TranslationProvider } from '@/features/translation/translation-provider';
@@ -21,9 +22,11 @@ export default function RootLayout() {
         <DictionaryProvider>
           <TrainingProvider>
             <TranslationProvider>
-              <ReminderProvider>
-                <Screens />
-              </ReminderProvider>
+              <PhoneticsProvider>
+                <ReminderProvider>
+                  <Screens />
+                </ReminderProvider>
+              </PhoneticsProvider>
             </TranslationProvider>
           </TrainingProvider>
         </DictionaryProvider>
@@ -43,6 +46,8 @@ function Screens() {
         <Stack.Screen name="dictionary" options={{ presentation: 'modal' }} />
         <Stack.Screen name="import" options={{ presentation: 'modal' }} />
         <Stack.Screen name="translation" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="phonetics" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="phonetics-samples" options={{ presentation: 'modal' }} />
         <Stack.Screen name="session" />
         <Stack.Screen name="intervals" options={{ presentation: 'modal' }} />
         <Stack.Screen name="reminders" options={{ presentation: 'modal' }} />

@@ -56,7 +56,7 @@ describe('create and read', () => {
       repository,
       draft(' שָׁלוֹם ', 'Hello', { exampleHebrew: 'שלום לך', exampleEnglish: 'Hello to you' })
     );
-    expect(repository.get(entry.id)).toEqual({
+    expect(repository.get(entry.id)).toMatchObject({
       id: 'id-1',
       dictionaryId: DEFAULT_DICTIONARY_ID,
       hebrew: 'שָׁלוֹם',

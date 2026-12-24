@@ -12,6 +12,7 @@ import {
 import { DialogScreen, dialogStyles } from '@/components/dialog-screen';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
+import { useFormGeneration } from '@/features/phonetics/use-form-generation';
 import { WordProgress } from '@/features/training/word-progress';
 import { canTranslateInto } from '@/features/translation/draft-fields';
 import { TranslateButton } from '@/features/translation/translate-button';
@@ -22,6 +23,8 @@ import { EntryField } from './entry-field';
 import type { SaveOptions, SaveResult, VocabularyDraft } from './repository';
 import { detectLanguage } from './text';
 import { useVocabulary } from './vocabulary-provider';
+import { WordFormField } from './word-form-field';
+import { formsOf, NO_FORMS, type FormName, type WordForm, type WordForms } from './word-forms';
 
 type Props = {
   /** The entry to edit. Without it the screen adds a new entry. */
@@ -56,6 +59,7 @@ export function EntryScreen({ id, prefill = '' }: Props) {
         }
       : newDraft(prefill)
   );
+  const [forms, setForms] = useState<WordForms>(() => (existing ? formsOf(existing) : NO_FORMS));
   const [problem, setProblem] = useState<Exclude<SaveResult, { status: 'saved' }> | null>(null);
 
   const editing = id !== undefined;
@@ -66,6 +70,18 @@ export function EntryScreen({ id, prefill = '' }: Props) {
     // Messages, and the offer to save anyway, only apply to the words they were shown for.
     if (field === 'hebrew' || field === 'english') setProblem(null);
   };
+
+  const setForm = (name: FormName, form: WordForm | null) =>
+    setForms((current) => ({ ...current, [name]: form }));
+  const generation = useFormGeneration(draft, forms, setForm);
+  const formField = (name: FormName) => ({
+    hebrew: draft.hebrew,
+    form: forms[name],
+    onChange: (form: WordForm | null) => setForm(name, form),
+    busy: generation.busyForm === name,
+    disabled: generation.busyForm !== null || !/[\u05D0-\u05EA]/.test(draft.hebrew),
+    onGenerate: () => generation.generate(name),
+  });
 
   const translation = useDraftTranslation(draft, setField);
   const translateButton = (target: keyof VocabularyDraft) => (
@@ -85,8 +101,8 @@ export function EntryScreen({ id, prefill = '' }: Props) {
 
   const save = (options?: SaveOptions) => {
     const result = editing
-      ? repository.update(id, draft, options)
-      : repository.create(draft, options);
+      ? repository.update(id, draft, { ...options, forms })
+      : repository.create(draft, { ...options, forms });
     if (result.status === 'saved') {
       if (!editing) setQuery('');
       router.dismissTo('/');
@@ -157,6 +173,23 @@ export function EntryScreen({ id, prefill = '' }: Props) {
               action={translateButton('english')}
               error={blankError('english', 'Enter the English translation.')}
               autoFocus={!editing && draft.hebrew !== ''}
+            />
+            {generation.error !== null && (
+              <ThemedText themeColor="danger" accessibilityLiveRegion="polite">
+                {generation.error}
+              </ThemedText>
+            )}
+            <WordFormField
+              label="Niqqud (optional)"
+              language="hebrew"
+              generateLabel="Generate niqqud"
+              {...formField('niqqud')}
+            />
+            <WordFormField
+              label="Pronunciation (optional)"
+              language="english"
+              generateLabel="Generate pronunciation"
+              {...formField('phonetic')}
             />
             <EntryField
               label="Example sentence (optional)"

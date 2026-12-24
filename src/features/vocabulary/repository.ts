@@ -5,6 +5,7 @@ import type { AppDatabase } from '@/db/types';
 
 import { checkDuplicates, type DuplicateCheck } from './duplicates';
 import { normalizeText } from './text';
+import { formsOf, NO_FORMS, toFormColumns, type WordForms } from './word-forms';
 
 export type VocabularyDraft = {
   hebrew: string;
@@ -12,6 +13,9 @@ export type VocabularyDraft = {
   exampleHebrew: string;
   exampleEnglish: string;
 };
+
+/** A draft read from a file, which may come with the user's own niqqud and pronunciation. */
+export type ImportDraft = VocabularyDraft & { forms?: WordForms };
 
 export type SaveResult =
   | { status: 'saved'; entry: VocabularyEntry }
@@ -22,7 +26,7 @@ export type SaveResult =
 /** What importing a draft would do. `row` is its position in the list given to planImport(). */
 export type PlannedImport = {
   row: number;
-  draft: VocabularyDraft;
+  draft: ImportDraft;
   /** `new`: added. `duplicate`: always skipped. `conflict`: added only when the user chose to. */
   kind: 'new' | 'duplicate' | 'conflict';
   /** For a conflict: the entries, saved or earlier in the same import, that share one side. */
@@ -32,6 +36,8 @@ export type PlannedImport = {
 export type SaveOptions = {
   /** Set once the user confirmed that only one side matching an existing entry is intended. */
   allowPartialDuplicate?: boolean;
+  /** Without it, an update keeps the saved forms that still belong to the Hebrew text. */
+  forms?: WordForms;
 };
 
 export type VocabularyRepository = ReturnType<typeof createVocabularyRepository>;
@@ -122,12 +128,19 @@ export function createVocabularyRepository(
       }
 
       const timestamp = now();
+      let forms = options.forms;
+      if (!forms && id !== null) {
+        const [saved] = tx.select().from(vocabulary).where(eq(vocabulary.id, id)).all();
+        if (saved) forms = formsOf(saved);
+      }
+      const formColumns = toFormColumns(forms ?? NO_FORMS, values.hebrew);
       const [entry] =
         id === null
           ? tx
               .insert(vocabulary)
               .values({
                 ...values,
+                ...formColumns,
                 id: newId(),
                 dictionaryId,
                 createdAt: timestamp,
@@ -137,7 +150,7 @@ export function createVocabularyRepository(
               .all()
           : tx
               .update(vocabulary)
-              .set({ ...values, updatedAt: timestamp })
+              .set({ ...values, ...formColumns, updatedAt: timestamp })
               .where(and(inDictionary, eq(vocabulary.id, id)))
               .returning()
               .all();
@@ -182,7 +195,7 @@ export function createVocabularyRepository(
     },
 
     /** Compares drafts with this dictionary and with each other. Changes nothing. */
-    planImport(drafts: VocabularyDraft[]): PlannedImport[] {
+    planImport(drafts: ImportDraft[]): PlannedImport[] {
       const index = createDuplicateIndex(
         db.select().from(vocabulary).where(inDictionary).all()
       );
@@ -201,7 +214,7 @@ export function createVocabularyRepository(
      * Adds the drafts in order, all or none. Existing entries are never changed, and pairs that
      * are already saved are skipped. Drafts with a blank side must have been filtered out.
      */
-    importAll(drafts: VocabularyDraft[]): { added: number; skipped: number } {
+    importAll(drafts: ImportDraft[]): { added: number; skipped: number } {
       return db.transaction((tx) => {
         const index = createDuplicateIndex(
           tx.select().from(vocabulary).where(inDictionary).all()
@@ -215,6 +228,7 @@ export function createVocabularyRepository(
           index.add(values);
           rows.push({
             ...values,
+            ...toFormColumns(draft.forms ?? NO_FORMS, values.hebrew),
             id: newId(),
             dictionaryId,
             createdAt: timestamp,

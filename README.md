@@ -1,8 +1,8 @@
 # Hebrew–English learning app
 
-A personal, offline Android app for collecting Hebrew/English vocabulary. It is built in stages; the plan is in [docs/README.md](docs/README.md). Current stage: **06 — review reminders**. It has several independent dictionaries, words with optional examples, transfer of a dictionary as a [JSON file](docs/dictionary-format.md), offline Hebrew–English translation, and timed review with flashcards in both directions and multiple choice, and optional local reminders when reviews are due.
+A personal, offline Android app for collecting Hebrew/English vocabulary. It is built in stages; the plan is in [docs/README.md](docs/README.md). Current stage: **07 — niqqud and pronunciation**. It has several independent dictionaries, words with optional examples, transfer of a dictionary as a [JSON file](docs/dictionary-format.md), offline Hebrew–English translation, timed review with flashcards in both directions and multiple choice, optional local reminders when reviews are due, and [niqqud and Latin pronunciation](docs/phonetics.md) generated on the phone.
 
-Everything is stored on the device in SQLite. There is no backend, account or API key. Translation uses Google ML Kit on the device; the network is only needed once, to download its Hebrew model.
+Everything is stored on the device in SQLite. There is no backend, account or API key. Translation uses Google ML Kit on the device; the network is only needed once, to download its Hebrew model. The same goes for niqqud and pronunciation, which use the Phonikud model (308 MB).
 
 ## Develop
 
@@ -11,7 +11,7 @@ npm install
 npx expo start      # press "a" for Android
 ```
 
-Expo Go runs everything except translation, which needs native code from `modules/mlkit-translation`. For that, install a development build once, and again after native changes:
+Expo Go runs everything except translation, niqqud and pronunciation, which need native code from `modules/`. For those, install a development build once, and again after native changes:
 
 ```bash
 npx expo run:android
@@ -45,9 +45,11 @@ The release build is signed with the template's debug key. That is fine for pers
 - `src/features/dictionaries/` — switching, creating, renaming and deleting dictionaries
 - `src/features/transfer/` — JSON file format, import preview, sharing and saving
 - `src/features/translation/` — translation service, model download, and the button in the word dialog
+- `src/features/phonetics/` — niqqud and pronunciation: model input and output, sound rules, service, model download and samples
 - `src/features/training/` — review scheduler, session queue, exercises and summary
 - `src/features/reminders/` — planning, scheduling and settings of local review reminders
 - `modules/mlkit-translation/` — Android native module around ML Kit
+- `modules/hebrew-phonetics/` — Android native module that downloads the Phonikud model and runs it with ONNX Runtime
 - `src/features/vocabulary/` — UI, repository, text normalization, duplicate rules and their tests
 - `src/db/` — Drizzle schema, migrations and seed
 

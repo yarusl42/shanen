@@ -1,5 +1,6 @@
 import type { VocabularyEntry } from '@/db/schema';
-import { findBlankSides, type VocabularyDraft } from '@/features/vocabulary/repository';
+import { findBlankSides, type ImportDraft } from '@/features/vocabulary/repository';
+import { currentValue, formsOf, type FormName, type WordForm } from '@/features/vocabulary/word-forms';
 
 /** The file format is documented in docs/dictionary-format.md. */
 export const FORMAT = 'hebrew-english-dictionary';
@@ -11,7 +12,14 @@ export const MAX_TEXT_LENGTH = 10_000;
 
 const FIELDS = ['hebrew', 'english', 'exampleHebrew', 'exampleEnglish'] as const;
 
-type ExportedEntry = Pick<VocabularyEntry, (typeof FIELDS)[number]>;
+/** Only the user's own forms are transferred. Generated ones can be generated again. */
+const FORMS = ['niqqud', 'phonetic'] as const satisfies FormName[];
+
+type ExportedEntry = Pick<VocabularyEntry, (typeof FIELDS)[number]> & Parameters<typeof formsOf>[0];
+
+function manualValue(form: WordForm | null, hebrew: string): string | undefined {
+  return form?.origin === 'manual' ? (currentValue(form, hebrew) ?? undefined) : undefined;
+}
 
 export function serializeDictionary(
   dictionaryName: string,
@@ -24,13 +32,18 @@ export function serializeDictionary(
       schemaVersion: SCHEMA_VERSION,
       exportedAt: exportedAt.toISOString(),
       dictionaryName,
-      entries: entries.map(({ hebrew, english, exampleHebrew, exampleEnglish }) => ({
-        hebrew,
-        english,
-        // JSON.stringify leaves out undefined values.
-        exampleHebrew: exampleHebrew ?? undefined,
-        exampleEnglish: exampleEnglish ?? undefined,
-      })),
+      entries: entries.map((entry) => {
+        const forms = formsOf(entry);
+        return {
+          hebrew: entry.hebrew,
+          english: entry.english,
+          // JSON.stringify leaves out undefined values.
+          exampleHebrew: entry.exampleHebrew ?? undefined,
+          exampleEnglish: entry.exampleEnglish ?? undefined,
+          niqqud: manualValue(forms.niqqud, entry.hebrew),
+          phonetic: manualValue(forms.phonetic, entry.hebrew),
+        };
+      }),
     },
     null,
     2
@@ -40,7 +53,7 @@ export function serializeDictionary(
 export type ParsedEntry = {
   /** Position in the file, starting at 1. */
   position: number;
-  draft: VocabularyDraft;
+  draft: ImportDraft;
 };
 
 export type InvalidEntry = { position: number; reason: string };
@@ -59,10 +72,17 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 /** Reads the known fields and ignores all others. Returns a reason when the entry is unusable. */
-function parseEntry(entry: unknown): VocabularyDraft | string {
+function parseEntry(entry: unknown): ImportDraft | string {
   if (!isObject(entry)) return 'Not an entry.';
-  const draft: VocabularyDraft = { hebrew: '', english: '', exampleHebrew: '', exampleEnglish: '' };
-  for (const field of FIELDS) {
+  const draft = {
+    hebrew: '',
+    english: '',
+    exampleHebrew: '',
+    exampleEnglish: '',
+    niqqud: '',
+    phonetic: '',
+  };
+  for (const field of [...FIELDS, ...FORMS]) {
     const value = entry[field] ?? '';
     if (typeof value !== 'string') return `“${field}” is not text.`;
     if (value.length > MAX_TEXT_LENGTH) return `“${field}” is too long.`;
@@ -73,7 +93,11 @@ function parseEntry(entry: unknown): VocabularyDraft | string {
   const blank = findBlankSides(draft);
   if (blank.length === 2) return 'Hebrew and English are missing.';
   if (blank.length === 1) return `${blank[0] === 'hebrew' ? 'Hebrew' : 'English'} is missing.`;
-  return draft;
+  const { niqqud, phonetic, ...texts } = draft;
+  if (!niqqud && !phonetic) return texts;
+  const form = (value: string): WordForm | null =>
+    value ? { value, origin: 'manual', source: texts.hebrew, version: null } : null;
+  return { ...texts, forms: { niqqud: form(niqqud), phonetic: form(phonetic) } };
 }
 
 /** Throws a TransferError when nothing in the file can be used. */

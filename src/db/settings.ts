@@ -6,6 +6,7 @@ import type { AppDatabase } from './types';
 export type SettingKey =
   | 'activeDictionaryId'
   | 'translationWifiOnly'
+  | 'phoneticsWifiOnly'
   | 'reviewIntervals'
   | 'reminders';
 

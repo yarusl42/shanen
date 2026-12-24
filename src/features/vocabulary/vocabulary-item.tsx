@@ -7,6 +7,7 @@ import { MasteryBar } from '@/features/training/mastery-bar';
 import { useTheme } from '@/hooks/use-theme';
 
 import { HebrewText } from './hebrew-text';
+import { currentValue, formsOf } from './word-forms';
 
 type Props = {
   entry: VocabularyEntry;
@@ -19,6 +20,9 @@ type Props = {
 
 export function VocabularyItem({ entry, progress, now, onPress }: Props) {
   const theme = useTheme();
+  const forms = formsOf(entry);
+  const niqqud = currentValue(forms.niqqud, entry.hebrew);
+  const phonetic = currentValue(forms.phonetic, entry.hebrew);
 
   return (
     <Pressable
@@ -30,6 +34,12 @@ export function VocabularyItem({ entry, progress, now, onPress }: Props) {
         { backgroundColor: pressed ? theme.backgroundSelected : theme.backgroundElement },
       ]}>
       <HebrewText style={styles.hebrew}>{entry.hebrew}</HebrewText>
+      {niqqud !== null && niqqud !== entry.hebrew && (
+        <HebrewText themeColor="textSecondary" style={styles.niqqud}>
+          {niqqud}
+        </HebrewText>
+      )}
+      {phonetic !== null && <ThemedText themeColor="textSecondary">{phonetic}</ThemedText>}
       <ThemedText>{entry.english}</ThemedText>
       {entry.exampleHebrew !== null && (
         <HebrewText themeColor="textSecondary" style={styles.example}>
@@ -56,6 +66,10 @@ const styles = StyleSheet.create({
     fontSize: 24,
     lineHeight: 36,
     fontWeight: 700,
+  },
+  niqqud: {
+    fontSize: 20,
+    lineHeight: 34,
   },
   example: {
     marginTop: Spacing.two,

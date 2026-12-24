@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
@@ -71,7 +71,12 @@ describe('upgrade from stage 00', () => {
         createdAt: 6,
         updatedAt: 7,
       };
-      db.insert(vocabulary).values(entry).run();
+      // The current schema has more columns than this database, so the insert names its own.
+      db.run(sql`INSERT INTO vocabulary (id, dictionary_id, hebrew, english, hebrew_normalized,
+        english_normalized, example_hebrew, example_english, created_at, updated_at)
+        VALUES (${entry.id}, ${entry.dictionaryId}, ${entry.hebrew}, ${entry.english},
+        ${entry.hebrewNormalized}, ${entry.englishNormalized}, ${entry.exampleHebrew},
+        ${entry.exampleEnglish}, ${entry.createdAt}, ${entry.updatedAt})`);
       expect(() => db.select().from(setting).all()).toThrow();
 
       const { dictionaries, words } = setup(db);
@@ -79,7 +84,7 @@ describe('upgrade from stage 00', () => {
         { id: DEFAULT_DICTIONARY_ID, name: 'My dictionary', createdAt: 5, wordCount: 1 },
       ]);
       expect(dictionaries.getActive().id).toBe(DEFAULT_DICTIONARY_ID);
-      expect(words(DEFAULT_DICTIONARY_ID).search('ספר')).toEqual([entry]);
+      expect(words(DEFAULT_DICTIONARY_ID).search('ספר')).toMatchObject([entry]);
     } finally {
       rmSync(folder, { recursive: true });
     }

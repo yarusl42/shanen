@@ -23,6 +23,14 @@ describe('serializeDictionary', () => {
       englishNormalized: 'book',
       exampleHebrew: 'קראתי ספר.',
       exampleEnglish: null,
+      niqqud: 'סֵפֶר',
+      niqqudOrigin: 'generated' as const,
+      niqqudSource: 'סֵפֶר',
+      niqqudVersion: 'x',
+      phonetic: 'séfer',
+      phoneticOrigin: 'manual' as const,
+      phoneticSource: 'סֵפֶר',
+      phoneticVersion: null,
       createdAt: 1,
       updatedAt: 1,
     };
@@ -31,7 +39,7 @@ describe('serializeDictionary', () => {
       schemaVersion: 1,
       exportedAt: '1970-01-01T00:00:00.000Z',
       dictionaryName: 'שלי',
-      entries: [{ hebrew: 'סֵפֶר', english: 'book', exampleHebrew: 'קראתי ספר.' }],
+      entries: [{ hebrew: 'סֵפֶר', english: 'book', exampleHebrew: 'קראתי ספר.', phonetic: 'séfer' }],
     });
   });
 });

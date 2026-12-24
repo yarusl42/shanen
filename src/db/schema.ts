@@ -29,6 +29,18 @@ export const vocabulary = sqliteTable(
     englishNormalized: text('english_normalized').notNull(),
     exampleHebrew: text('example_hebrew'),
     exampleEnglish: text('example_english'),
+    /**
+     * Optional niqqud and Latin pronunciation. `source` is the Hebrew text they belong to, so that
+     * a form of an earlier spelling is recognized. See features/vocabulary/word-forms.ts.
+     */
+    niqqud: text('niqqud'),
+    niqqudOrigin: text('niqqud_origin', { enum: ['generated', 'manual'] }),
+    niqqudSource: text('niqqud_source'),
+    niqqudVersion: text('niqqud_version'),
+    phonetic: text('phonetic'),
+    phoneticOrigin: text('phonetic_origin', { enum: ['generated', 'manual'] }),
+    phoneticSource: text('phonetic_source'),
+    phoneticVersion: text('phonetic_version'),
     /** UTC epoch milliseconds. */
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
