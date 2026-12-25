@@ -2,6 +2,7 @@ import { eq, inArray } from 'drizzle-orm';
 
 import { reviewState, vocabulary } from '@/db/schema';
 import type { AppDatabase } from '@/db/types';
+import { createAudioIndex } from '@/features/speech/assets';
 import { getMode, TRAINING_MODES, type TrainingModeId } from '@/features/training/modes';
 import { getWritingPrompt } from '@/features/training/writing';
 
@@ -37,6 +38,7 @@ export function createReminderService({
     const settings = getReminderSettings(db);
     const modes = TRAINING_MODES.map(({ id }) => id).filter((id) => isModeOn(settings, id));
     if (modes.length === 0) return [];
+    const findAudio = createAudioIndex(db);
     const reviews = db
       .select({
         mode: reviewState.mode,
@@ -47,11 +49,13 @@ export function createReminderService({
       .innerJoin(vocabulary, eq(vocabulary.id, reviewState.vocabularyId))
       .where(inArray(reviewState.mode, modes))
       .all()
-      // A word that lost its pronunciation cannot be trained, so it is no reason for a reminder.
-      .filter(
-        ({ mode, entry }) =>
-          getMode(mode).exercise !== 'writing' || getWritingPrompt(entry) !== null
-      )
+      // A word that lost its pronunciation or recording cannot be trained, so it is no reason for
+      // a reminder.
+      .filter(({ mode, entry }) => {
+        const { prompt } = getMode(mode);
+        if (prompt === 'phonetic') return getWritingPrompt(entry) !== null;
+        return prompt !== 'audio' || findAudio(entry.hebrew) !== null;
+      })
       .map(({ mode, entry, nextReviewAt }) => ({
         mode: mode as TrainingModeId,
         dictionaryId: entry.dictionaryId,

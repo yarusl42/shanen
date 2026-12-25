@@ -42,6 +42,7 @@ export function DictionariesScreen() {
             <TransferActions />
             <Button label="Offline translation" onPress={() => router.push('/translation')} />
             <Button label="Niqqud and pronunciation" onPress={() => router.push('/phonetics')} />
+            <Button label="Speech" onPress={() => router.push('/speech')} />
           </View>
         }
         renderItem={({ item }) => {

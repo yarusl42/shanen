@@ -1,6 +1,6 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useMemo, useState, type PropsWithChildren } from 'react';
-import { ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState, type PropsWithChildren } from 'react';
+import { Alert, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
@@ -8,9 +8,13 @@ import { Choice } from '@/components/choice';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { useDatabase } from '@/db/database-provider';
+import { getSetting, setSetting } from '@/db/settings';
 import { useDictionaries } from '@/features/dictionaries/dictionary-provider';
 import type { DictionarySummary } from '@/features/dictionaries/repository';
 import { formatWordCount } from '@/features/dictionaries/word-count';
+import { PROBLEMS } from '@/features/speech/problems';
+import { useSpeech } from '@/features/speech/speech-provider';
 import { useTheme } from '@/hooks/use-theme';
 
 import { getMode, TRAINING_MODES, type TrainingModeId } from './modes';
@@ -70,6 +74,8 @@ export function TrainingScreen() {
         { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right },
       ]}>
       <ScrollView
+        // The two contents differ in height. A kept scroll position could show nothing at all.
+        key={unfinished ? 'unfinished' : 'setup'}
         style={styles.scroll}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + Spacing.four }]}>
@@ -132,7 +138,16 @@ function Setup({ preset }: { preset: Preset | null }) {
   const [maxNew, setMaxNew] = useState('');
   const [shuffle, setShuffle] = useState(true);
   const [prioritizeOverdue, setPrioritizeOverdue] = useState(true);
-  const [{ count, unavailable }, setCount] = useState<WordCount>({ count: 0, unavailable: 0 });
+  const [{ count, unavailable, withoutAudio }, setCount] = useState<WordCount>({
+    count: 0,
+    unavailable: 0,
+    withoutAudio: [],
+  });
+  const db = useDatabase();
+  const { speech } = useSpeech();
+  const [autoPlay, setAutoPlay] = useState(() => getSetting(db, 'listeningAutoPlay') !== 'false');
+  const [recording, setRecording] = useState(false);
+  const [recordingProblem, setRecordingProblem] = useState<string | null>(null);
 
   useFocusEffect(useCallback(() => setDictionaries(list()), [list]));
 
@@ -173,6 +188,37 @@ function Setup({ preset }: { preset: Preset | null }) {
     ]
   );
   useFocusEffect(useCallback(() => setCount(training.countWords(setup)), [training, setup]));
+  // Also when a recording was made while this screen is open.
+  useEffect(
+    () => speech.subscribe(() => setCount(training.countWords(setup))),
+    [speech, training, setup]
+  );
+
+  const makeRecordings = async () => {
+    setRecording(true);
+    setRecordingProblem(null);
+    try {
+      const stopped = await speech.requestAll(withoutAudio);
+      setRecordingProblem(stopped && 'problem' in stopped ? PROBLEMS[stopped.problem] : null);
+    } catch {
+      setRecordingProblem(PROBLEMS.unusable);
+    } finally {
+      setRecording(false);
+    }
+  };
+
+  const confirmRecordings = () => {
+    const characters = withoutAudio.reduce((sum, text) => sum + Array.from(text).length, 0);
+    Alert.alert(
+      `Make ${withoutAudio.length === 1 ? '1 recording' : `${withoutAudio.length} recordings`}?`,
+      `The Hebrew text, ${characters} characters, is sent to Google with your API key.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Make', onPress: makeRecordings },
+      ],
+      { cancelable: true }
+    );
+  };
 
   const toggleDictionary = (id: string) =>
     setChosenIds(
@@ -300,6 +346,16 @@ function Setup({ preset }: { preset: Preset | null }) {
           value={prioritizeOverdue}
           onChange={setPrioritizeOverdue}
         />
+        {getMode(mode).prompt === 'audio' && (
+          <Toggle
+            label="Play recordings automatically"
+            value={autoPlay}
+            onChange={(value) => {
+              setSetting(db, 'listeningAutoPlay', String(value));
+              setAutoPlay(value);
+            }}
+          />
+        )}
       </View>
 
       <View style={styles.section}>
@@ -315,8 +371,28 @@ function Setup({ preset }: { preset: Preset | null }) {
           <ThemedText type="small" themeColor="textSecondary">
             {formatWordCount(unavailable)} left out:{' '}
             {getMode(mode).exercise === 'writing'
-              ? 'this mode needs a pronunciation in Latin letters. Open the word to generate or enter one.'
+              ? getMode(mode).prompt === 'audio'
+                ? 'this mode needs a word in Hebrew letters.'
+                : 'this mode needs a pronunciation in Latin letters. Open the word to generate or enter one.'
               : 'this mode needs another word with a different meaning in the chosen dictionaries, to offer as a wrong answer.'}
+          </ThemedText>
+        )}
+        {withoutAudio.length > 0 && (
+          <>
+            <ThemedText type="small" themeColor="textSecondary">
+              {formatWordCount(withoutAudio.length)} left out: no recording in the chosen voice yet.
+              They stay due.
+            </ThemedText>
+            <Button
+              label={recording ? 'Making recordings…' : 'Make the missing recordings'}
+              disabled={recording}
+              onPress={confirmRecordings}
+            />
+          </>
+        )}
+        {recordingProblem !== null && (
+          <ThemedText type="small" themeColor="danger" accessibilityLiveRegion="polite">
+            {recordingProblem}
           </ThemedText>
         )}
         <Button

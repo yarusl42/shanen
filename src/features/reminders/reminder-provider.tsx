@@ -33,7 +33,7 @@ type ReminderContextValue = {
 const ReminderContext = createContext<ReminderContextValue | null>(null);
 
 /** Tables whose changes can add, move or remove a due review. */
-const RELEVANT_TABLES = ['review_state', 'vocabulary', 'dictionary'];
+const RELEVANT_TABLES = ['review_state', 'vocabulary', 'dictionary', 'audio_asset'];
 
 /** Long enough to join the changes of one action, short enough to finish before the app closes. */
 const CHANGE_DELAY = 300;

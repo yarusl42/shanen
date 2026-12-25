@@ -14,9 +14,6 @@ import type { SessionView } from './repository';
 import { useTraining } from './training-provider';
 import { Writing } from './writing-exercise';
 
-/** The components for questions that show one side of the word. */
-const EXERCISES = { flashcard: Flashcard, recognition: Recognition };
-
 /** Runs a session, then shows its summary. Leaving the screen keeps the session for later. */
 export function SessionScreen({ id }: { id: string }) {
   const router = useRouter();
@@ -73,6 +70,10 @@ export function SessionScreen({ id }: { id: string }) {
         training.skip(item.id);
         refresh();
       },
+      onLeaveOut: () => {
+        training.leaveOut(item.id);
+        refresh();
+      },
     };
     if (mode.exercise === 'writing') {
       if (current.writing === null) return null;
@@ -86,16 +87,13 @@ export function SessionScreen({ id }: { id: string }) {
         />
       );
     }
-    const Exercise = EXERCISES[mode.exercise];
-    return (
-      <Exercise
-        key={key}
-        {...shared}
-        mode={mode}
-        onAnswer={(outcome) => {
-          training.submit(item.id, attemptNumber, outcome);
-        }}
-      />
+    const onAnswer = (outcome: 'correct' | 'incorrect') => {
+      training.submit(item.id, attemptNumber, outcome);
+    };
+    return mode.exercise === 'recognition' ? (
+      <Recognition key={key} {...shared} mode={mode} onAnswer={onAnswer} />
+    ) : (
+      <Flashcard key={key} {...shared} mode={mode} onAnswer={onAnswer} />
     );
   };
 

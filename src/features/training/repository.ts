@@ -15,7 +15,9 @@ import {
 } from '@/db/schema';
 import { getSetting, setSetting } from '@/db/settings';
 import type { AppDatabase } from '@/db/types';
+import { createAudioIndex, getTextOfKey, toSpeechText } from '@/features/speech/assets';
 import { normalizeSpelling } from '@/features/vocabulary/spelling';
+import type { Language } from '@/features/vocabulary/text';
 
 import { createChoicePool, type AnswerChoice, type ChoicePool } from './choices';
 import { getMode, type TrainingModeId } from './modes';
@@ -36,7 +38,7 @@ import {
   type ReviewResult,
 } from './scheduler';
 import { summarize, type SessionSummary } from './summary';
-import { canAccept, getWritingHint, getWritingPrompt } from './writing';
+import { canAccept, getWritingHint, getWritingPrompt, hasHebrew } from './writing';
 
 export type TrainingSetup = SessionOptions & {
   mode: TrainingModeId;
@@ -53,14 +55,26 @@ export type CurrentCard = {
   choices: AnswerChoice[];
   /** Only in modes where the answer is typed. */
   writing: WritingTask | null;
+  /** Only in modes that ask with a recording. */
+  audio: AudioPrompt | null;
+};
+
+export type AudioPrompt = {
+  /** Identifies the recording; see features/speech. */
+  key: string;
+  /** What is said. Must not be shown, or read out, before the answer. */
+  text: string;
 };
 
 export type WritingTask = {
-  prompt: string;
+  /** The language to answer in. */
+  language: Language;
+  /** The pronunciation to show, or null when a recording is played instead. */
+  prompt: string | null;
   /** The meaning, or null when it would give the answer away. */
   hint: string | null;
   target: string;
-  /** Other spellings the user accepted for this word. */
+  /** Other right answers: those the user accepted, and other saved translations. */
   accepted: string[];
 };
 
@@ -76,6 +90,8 @@ export type WordCount = {
   count: number;
   /** Words in the chosen scope that this mode cannot ask. */
   unavailable: number;
+  /** The Hebrew of words in the chosen scope that only lack a recording, each text once. */
+  withoutAudio: string[];
 };
 
 /** Longer pauses between two answers do not count as training time. */
@@ -133,10 +149,28 @@ export function createTrainingRepository(
     return createChoicePool(entries, dictionaryIds);
   }
 
-  function hasPrompt(): (vocabularyId: string) => boolean {
-    const entries = db.select().from(vocabulary).all();
-    const ids = new Set(entries.filter((entry) => getWritingPrompt(entry)).map(({ id }) => id));
-    return (id) => ids.has(id);
+  /** Translations saved for other words that sound the same, because they are written the same. */
+  function getOtherTranslations(vocabularyId: string, speechText: string): string[] {
+    return db
+      .select({ id: vocabulary.id, hebrew: vocabulary.hebrew, english: vocabulary.english })
+      .from(vocabulary)
+      .all()
+      .filter(({ id, hebrew }) => id !== vocabularyId && toSpeechText(hebrew) === speechText)
+      .map(({ english }) => english);
+  }
+
+  function getWritingTask({ item, entry }: { item: SessionItem; entry: VocabularyEntry }) {
+    const mode = getMode(item.mode);
+    if (mode.exercise !== 'writing' || item.prompt === null || item.target === null) return null;
+    const accepted = getAccepted(entry.id, item.target);
+    if (mode.prompt === 'phonetic') {
+      const { prompt, target } = item;
+      return { language: mode.answer, prompt, hint: getWritingHint(entry), target, accepted };
+    }
+    if (mode.answer === 'english') {
+      accepted.push(...getOtherTranslations(entry.id, getTextOfKey(item.prompt)));
+    }
+    return { language: mode.answer, prompt: null, hint: null, target: item.target, accepted };
   }
 
   function getAccepted(vocabularyId: string, target: string): string[] {
@@ -155,30 +189,59 @@ export function createTrainingRepository(
   }
 
   /** The prompt and target of every item, fixed for the whole session. */
-  function getSnapshots(tx: AppDatabase, { mode, dictionaryIds }: TrainingSetup) {
-    if (getMode(mode).exercise !== 'writing') return null;
+  function getSnapshots(tx: AppDatabase, setup: TrainingSetup) {
+    const { dictionaryIds } = setup;
+    const mode = getMode(setup.mode);
+    if (mode.exercise === 'flashcard' || mode.prompt === 'hebrew') return null;
+    const findAudio = createAudioIndex(tx);
     const entries = tx
       .select()
       .from(vocabulary)
       .where(inArray(vocabulary.dictionaryId, dictionaryIds))
       .all();
     return new Map(
-      entries.map((entry) => [entry.id, { prompt: getWritingPrompt(entry), target: entry.hebrew }])
+      entries.map((entry) => [
+        entry.id,
+        {
+          prompt: mode.prompt === 'audio' ? findAudio(entry.hebrew) : getWritingPrompt(entry),
+          target: mode.exercise === 'writing' ? entry[mode.answer] : null,
+        },
+      ])
     );
   }
 
   /** Splits the words of a setup by whether its mode can ask them. */
   function getAskable({ dictionaryIds, mode }: TrainingSetup) {
     const candidates = getCandidates(dictionaryIds, mode);
-    const { exercise } = getMode(mode);
-    if (exercise === 'flashcard') return { askable: candidates, unavailable: [] };
-    const canAsk = exercise === 'recognition' ? loadChoicePool(db, dictionaryIds).canAsk : hasPrompt();
     const askable: Candidate[] = [];
     const unavailable: Candidate[] = [];
+    /** Words that only lack a recording. */
+    const silent: Candidate[] = [];
+    const { exercise, prompt, ...rest } = getMode(mode);
+    if (exercise === 'flashcard') return { askable: candidates, unavailable, silent };
+
+    const entries = new Map(
+      db
+        .select()
+        .from(vocabulary)
+        .where(inArray(vocabulary.dictionaryId, dictionaryIds))
+        .all()
+        .map((entry) => [entry.id, entry])
+    );
+    const pool = exercise === 'recognition' ? loadChoicePool(db, dictionaryIds) : null;
+    const findAudio = createAudioIndex(db);
+    const canAsk = (entry: VocabularyEntry) => {
+      if (pool) return pool.canAsk(entry.id);
+      if (prompt === 'phonetic') return getWritingPrompt(entry) !== null;
+      return !('answer' in rest) || rest.answer !== 'hebrew' || hasHebrew(entry);
+    };
     for (const candidate of candidates) {
-      (canAsk(candidate.vocabularyId) ? askable : unavailable).push(candidate);
+      const entry = entries.get(candidate.vocabularyId);
+      if (!entry || !canAsk(entry)) unavailable.push(candidate);
+      else if (prompt === 'audio' && findAudio(entry.hebrew) === null) silent.push(candidate);
+      else askable.push(candidate);
     }
-    return { askable, unavailable };
+    return { askable, unavailable, silent };
   }
 
   function getPendingItem(tx: AppDatabase, itemId: string): SessionItem | null {
@@ -306,10 +369,21 @@ export function createTrainingRepository(
 
     /** How many words a session with this setup would have right now. */
     countWords(setup: TrainingSetup): WordCount {
-      const { askable, unavailable } = getAskable(setup);
+      const { askable, unavailable, silent } = getAskable(setup);
       const options = { ...setup, shuffle: false };
       const unlimited = { ...options, size: null, maxNew: null };
+      const silentIds = new Set(selectWords(silent, unlimited, now(), random));
+      const withoutAudio =
+        silentIds.size === 0
+          ? []
+          : db
+              .select({ id: vocabulary.id, hebrew: vocabulary.hebrew })
+              .from(vocabulary)
+              .all()
+              .filter(({ id }) => silentIds.has(id))
+              .map(({ hebrew }) => toSpeechText(hebrew));
       return {
+        withoutAudio: [...new Set(withoutAudio)],
         count: selectWords(askable, options, now(), random).length,
         unavailable: selectWords(unavailable, unlimited, now(), random).length,
       };
@@ -423,14 +497,10 @@ export function createTrainingRepository(
             canSkip: row.item.attempts >= SKIP_AFTER,
             practice: !isDue(row.progress, now()),
             choices,
-            writing:
-              row.item.prompt !== null && row.item.target !== null
-                ? {
-                    prompt: row.item.prompt,
-                    hint: getWritingHint(row.entry),
-                    target: row.item.target,
-                    accepted: getAccepted(row.entry.id, row.item.target),
-                  }
+            writing: getWritingTask(row),
+            audio:
+              getMode(session.mode).prompt === 'audio' && row.item.prompt !== null
+                ? { key: row.item.prompt, text: getTextOfKey(row.item.prompt) }
                 : null,
           };
         }
@@ -485,8 +555,8 @@ export function createTrainingRepository(
     },
 
     /**
-     * The user decides that the wrong answer just given is another right spelling of the word. It
-     * is accepted from now on, and the item is completed as if it had been graded so at once. The
+     * The user decides that the wrong answer just given is another right one for the word. It is
+     * accepted from now on, and the item is completed as if it had been graded so at once. The
      * attempt keeps its original outcome. Returns false when there is nothing to correct.
      */
     acceptAnswer(itemId: string, attemptNumber: number): boolean {
@@ -499,7 +569,9 @@ export function createTrainingRepository(
           .from(attempt)
           .where(and(eq(attempt.sessionItemId, itemId), eq(attempt.number, attemptNumber)))
           .all();
-        if (!last || last.answer === null || !canAccept(last.answer)) return false;
+        const mode = getMode(item.mode);
+        const language = mode.exercise === 'writing' ? mode.answer : 'hebrew';
+        if (!last || last.answer === null || !canAccept(last.answer, language)) return false;
 
         tx.insert(acceptedSpelling)
           .values({
@@ -525,15 +597,15 @@ export function createTrainingRepository(
       });
     },
 
-    /** Spellings accepted for the word as it is written in `hebrew`. */
+    /** Answers accepted for the word while its text, in that language, is `target`. */
     getAcceptedSpellings: getAccepted,
 
-    removeAcceptedSpelling(vocabularyId: string, hebrew: string, spelling: string) {
+    removeAcceptedSpelling(vocabularyId: string, target: string, spelling: string) {
       db.delete(acceptedSpelling)
         .where(
           and(
             eq(acceptedSpelling.vocabularyId, vocabularyId),
-            eq(acceptedSpelling.targetKey, normalizeSpelling(hebrew)),
+            eq(acceptedSpelling.targetKey, normalizeSpelling(target)),
             eq(acceptedSpelling.spellingKey, normalizeSpelling(spelling))
           )
         )
@@ -549,6 +621,21 @@ export function createTrainingRepository(
         trackTime(tx, item.sessionId, timestamp);
         finalize(tx, item, 'skipped', timestamp);
         return true;
+      });
+    },
+
+    /**
+     * Takes a word out of the session because its recording cannot be played. It counts as neither
+     * answered nor skipped, and keeps its schedule.
+     */
+    leaveOut(itemId: string) {
+      db.transaction((tx) => {
+        const item = getPendingItem(tx, itemId);
+        if (!item) return;
+        tx.delete(sessionItem).where(eq(sessionItem.id, itemId)).run();
+        if (getPending(tx, item.sessionId).length === 0) {
+          close(tx, item.sessionId, 'finished', now());
+        }
       });
     },
 

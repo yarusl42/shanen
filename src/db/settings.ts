@@ -8,7 +8,10 @@ export type SettingKey =
   | 'translationWifiOnly'
   | 'phoneticsWifiOnly'
   | 'reviewIntervals'
-  | 'reminders';
+  | 'reminders'
+  | 'speechVoice'
+  | 'speechMonthlyLimit'
+  | 'listeningAutoPlay';
 
 export function getSetting(db: AppDatabase, key: SettingKey): string | null {
   const [row] = db.select().from(setting).where(eq(setting.key, key)).all();

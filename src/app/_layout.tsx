@@ -7,6 +7,7 @@ import { DatabaseProvider } from '@/db/database-provider';
 import { DictionaryProvider, useDictionaries } from '@/features/dictionaries/dictionary-provider';
 import { PhoneticsProvider } from '@/features/phonetics/phonetics-provider';
 import { ReminderProvider } from '@/features/reminders/reminder-provider';
+import { SpeechProvider } from '@/features/speech/speech-provider';
 import { TrainingProvider } from '@/features/training/training-provider';
 import { TranslationProvider } from '@/features/translation/translation-provider';
 import { VocabularyProvider } from '@/features/vocabulary/vocabulary-provider';
@@ -23,9 +24,11 @@ export default function RootLayout() {
           <TrainingProvider>
             <TranslationProvider>
               <PhoneticsProvider>
-                <ReminderProvider>
-                  <Screens />
-                </ReminderProvider>
+                <SpeechProvider>
+                  <ReminderProvider>
+                    <Screens />
+                  </ReminderProvider>
+                </SpeechProvider>
               </PhoneticsProvider>
             </TranslationProvider>
           </TrainingProvider>
@@ -47,6 +50,7 @@ function Screens() {
         <Stack.Screen name="import" options={{ presentation: 'modal' }} />
         <Stack.Screen name="translation" options={{ presentation: 'modal' }} />
         <Stack.Screen name="phonetics" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="speech" options={{ presentation: 'modal' }} />
         <Stack.Screen name="phonetics-samples" options={{ presentation: 'modal' }} />
         <Stack.Screen name="session" />
         <Stack.Screen name="intervals" options={{ presentation: 'modal' }} />

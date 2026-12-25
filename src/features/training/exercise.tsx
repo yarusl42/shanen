@@ -12,14 +12,17 @@ import type { CurrentCard } from './repository';
 
 /** What every exercise gets. It is mounted anew for every attempt. */
 export type ExerciseProps = {
-  /** A mode whose question is one side of the word. */
-  mode: Extract<TrainingMode, { prompt: Language }>;
   card: CurrentCard;
   /** Records the answer. The card stays on screen until `onNext`. */
   onAnswer: (outcome: 'correct' | 'incorrect') => void;
   onNext: () => void;
   onSkip: () => void;
+  /** Takes the word out of the session without an answer. */
+  onLeaveOut: () => void;
 };
+
+/** A mode whose question is one side of the word. */
+export type TextMode = Extract<TrainingMode, { prompt: Language }>;
 
 /**
  * Buttons that have just appeared ignore taps for this long. They replace each other in the same

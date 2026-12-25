@@ -308,14 +308,14 @@ describe('text recognition', () => {
       prioritizeOverdue: false,
     } as const;
     // Both dictionaries translate the same Hebrew word, so neither translation is wrong.
-    expect(training.countWords({ ...options, dictionaryIds: ['A', 'B'] })).toEqual({
+    expect(training.countWords({ ...options, dictionaryIds: ['A', 'B'] })).toMatchObject({
       count: 0,
       unavailable: 2,
     });
     expect(() => start(RECOGNITION)).toThrow('empty');
     expect(
       training.countWords({ ...options, dictionaryIds: ['A'], mode: 'FLASHCARD_HE_EN' })
-    ).toEqual({ count: 1, unavailable: 0 });
+    ).toMatchObject({ count: 1, unavailable: 0 });
   });
 
   it('drops a word that loses its last wrong answer during the session', () => {

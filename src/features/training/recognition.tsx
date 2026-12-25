@@ -15,9 +15,13 @@ import {
   useTapGuard,
   type ExerciseProps,
 } from './exercise';
+import { Listening } from './listening';
+import type { TrainingMode } from './modes';
 
-/** Shows a word with a few translations to choose from, then which one was correct. */
-export function Recognition({ mode, card, onAnswer, onNext, onSkip }: ExerciseProps) {
+type Props = ExerciseProps & { mode: Extract<TrainingMode, { exercise: 'recognition' }> };
+
+/** Shows or plays a word with a few translations to choose from, then which one was correct. */
+export function Recognition({ mode, card, onAnswer, onNext, onSkip, onLeaveOut }: Props) {
   const [chosenId, setChosenId] = useState<string | null>(null);
   const answered = chosenId !== null;
   const guarded = useTapGuard(answered);
@@ -33,7 +37,16 @@ export function Recognition({ mode, card, onAnswer, onNext, onSkip }: ExercisePr
   return (
     <View style={exerciseStyles.card}>
       <ScrollView contentContainerStyle={exerciseStyles.faces}>
-        <Face language={mode.prompt} text={entry[mode.prompt]} />
+        {mode.prompt === 'audio' ? (
+          card.audio !== null && (
+            <>
+              <Listening audio={card.audio} onLeaveOut={answered ? undefined : onLeaveOut} />
+              {answered && <Face language="hebrew" text={card.audio.text} />}
+            </>
+          )
+        ) : (
+          <Face language={mode.prompt} text={entry[mode.prompt]} />
+        )}
         <View style={styles.choices}>
           {choices.map((choice) => (
             <ChoiceRow

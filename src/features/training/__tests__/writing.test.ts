@@ -76,10 +76,11 @@ it('leaves out words without a usable pronunciation, and says how many', () => {
   add('שלום', 'peace', '...');
   const changed = add('ילד', 'boy', 'yéled');
   words.update(changed, draft('ילדה', 'girl'));
-  expect(training.countWords(options())).toEqual({ count: 1, unavailable: 5 });
+  expect(training.countWords(options())).toMatchObject({ count: 1, unavailable: 5 });
   const id = start();
   expect(training.getSessionView(id)!.summary.planned).toBe(1);
   expect(current(id).writing).toEqual({
+    language: 'hebrew',
     prompt: 'kélev',
     hint: 'dog',
     target: 'כלב',

@@ -13,7 +13,8 @@ import { DialogScreen, dialogStyles } from '@/components/dialog-screen';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useFormGeneration } from '@/features/phonetics/use-form-generation';
-import { AcceptedSpellings } from '@/features/training/accepted-spellings';
+import { SpeechButton } from '@/features/speech/speech-button';
+import { AcceptedAnswers } from '@/features/training/accepted-answers';
 import { WordProgress } from '@/features/training/word-progress';
 import { canTranslateInto } from '@/features/translation/draft-fields';
 import { TranslateButton } from '@/features/translation/translate-button';
@@ -166,6 +167,7 @@ export function EntryScreen({ id, prefill = '' }: Props) {
               error={blankError('hebrew', 'Enter the Hebrew word or phrase.')}
               autoFocus={!editing && draft.hebrew === ''}
             />
+            <SpeechButton text={draft.hebrew} subject="word" />
             <EntryField
               label="English"
               language="english"
@@ -199,6 +201,7 @@ export function EntryScreen({ id, prefill = '' }: Props) {
               onChangeText={(value) => setField('exampleHebrew', value)}
               action={translateButton('exampleHebrew')}
             />
+            <SpeechButton text={draft.exampleHebrew} subject="example" />
             <EntryField
               label="Example translation (optional)"
               language="english"
@@ -207,7 +210,18 @@ export function EntryScreen({ id, prefill = '' }: Props) {
               action={translateButton('exampleEnglish')}
             />
             {existing !== null && (
-              <AcceptedSpellings vocabularyId={existing.id} hebrew={existing.hebrew} />
+              <>
+                <AcceptedAnswers
+                  vocabularyId={existing.id}
+                  language="hebrew"
+                  target={existing.hebrew}
+                />
+                <AcceptedAnswers
+                  vocabularyId={existing.id}
+                  language="english"
+                  target={existing.english}
+                />
+              </>
             )}
             {existing !== null && <WordProgress vocabularyId={existing.id} />}
             {editing && (

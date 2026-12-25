@@ -53,8 +53,8 @@ export const vocabulary = sqliteTable(
 );
 
 /**
- * Other spellings of a word that the user accepted while training. They belong to one spelling of
- * the word, so they stop counting when its Hebrew text is changed to something else.
+ * Other answers that the user accepted for a word while training: Hebrew spellings, or English
+ * translations. They belong to one text of the word, so they stop counting when it is changed.
  */
 export const acceptedSpelling = sqliteTable(
   'accepted_spelling',
@@ -62,7 +62,7 @@ export const acceptedSpelling = sqliteTable(
     vocabularyId: text('vocabulary_id')
       .notNull()
       .references(() => vocabulary.id, { onDelete: 'cascade' }),
-    /** Keys made by normalizeSpelling(): of the word's own spelling, and of the accepted one. */
+    /** Keys made by normalizeSpelling(): of the word's own text, and of the accepted answer. */
     targetKey: text('target_key').notNull(),
     spellingKey: text('spelling_key').notNull(),
     /** As typed. */
@@ -71,6 +71,35 @@ export const acceptedSpelling = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.vocabularyId, table.targetKey, table.spellingKey] })]
 );
+
+/**
+ * Generated speech that is ready to play. The key covers everything that determines the sound, so
+ * a changed text or voice simply has no asset yet; see features/speech/assets.ts.
+ */
+export const audioAsset = sqliteTable('audio_asset', {
+  key: text('key').primaryKey(),
+  text: text('text').notNull(),
+  voice: text('voice').notNull(),
+  fileName: text('file_name').notNull(),
+  createdAt: integer('created_at').notNull(),
+});
+
+/** Speech the user asked for that is not ready. `pending` is tried again when online. */
+export const audioRequest = sqliteTable('audio_request', {
+  key: text('key').primaryKey(),
+  text: text('text').notNull(),
+  voice: text('voice').notNull(),
+  status: text('status', { enum: ['pending', 'failed'] }).notNull(),
+  problem: text('problem').notNull(),
+  createdAt: integer('created_at').notNull(),
+});
+
+/** What was sent to the speech service, by local month such as `2026-12`. */
+export const speechUsage = sqliteTable('speech_usage', {
+  month: text('month').primaryKey(),
+  requests: integer('requests').notNull(),
+  characters: integer('characters').notNull(),
+});
 
 /** Small app-wide values that must stay consistent with the data, such as the active dictionary. */
 export const setting = sqliteTable('setting', {
@@ -140,8 +169,9 @@ export const sessionItem = sqliteTable(
      */
     choiceIds: text('choice_ids', { mode: 'json' }).$type<string[]>(),
     /**
-     * In modes where the answer is typed: the pronunciation shown and the spelling asked for, as
-     * they were when the session started. Editing the word does not change a running session.
+     * The question and the answer as they were when the session started, so that editing the word
+     * does not change a running session. `prompt` is the pronunciation shown, or the key of the
+     * audio played; `target` is the text to type. Null in modes that do not use them.
      */
     prompt: text('prompt'),
     target: text('target'),

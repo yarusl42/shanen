@@ -1,8 +1,8 @@
 # Hebrew–English learning app
 
-A personal, offline Android app for collecting Hebrew/English vocabulary. It is built in stages; the plan is in [docs/README.md](docs/README.md). Current stage: **08 — writing from pronunciation**. It has several independent dictionaries, words with optional examples, transfer of a dictionary as a [JSON file](docs/dictionary-format.md), offline Hebrew–English translation, timed review with flashcards in both directions, multiple choice and [writing the Hebrew word](docs/phonetics.md#writing-exercise) from its pronunciation, optional local reminders when reviews are due, and [niqqud and Latin pronunciation](docs/phonetics.md) generated on the phone.
+A personal, offline Android app for collecting Hebrew/English vocabulary. It is built in stages; the plan is in [docs/README.md](docs/README.md). Current stage: **10 — audio training**. It has several independent dictionaries, words with optional examples, transfer of a dictionary as a [JSON file](docs/dictionary-format.md), offline Hebrew–English translation, timed review with flashcards in both directions, multiple choice and [writing the Hebrew word](docs/phonetics.md#writing-exercise) from its pronunciation, optional local reminders when reviews are due, and [niqqud and Latin pronunciation](docs/phonetics.md) generated on the phone. Hebrew words can also be [spoken](docs/speech.md), with three listening exercises.
 
-Everything is stored on the device in SQLite. There is no backend, account or API key. Translation uses Google ML Kit on the device; the network is only needed once, to download its Hebrew model. The same goes for niqqud and pronunciation, which use the Phonikud model (308 MB).
+Everything is stored on the device in SQLite. There is no backend or account. Translation uses Google ML Kit on the device; the network is only needed once, to download its Hebrew model. The same goes for niqqud and pronunciation, which use the Phonikud model (308 MB). Speech is made by Google Cloud with [your own API key](docs/speech.md#set-up-the-key), once for each text, and then plays offline.
 
 ## Develop
 
@@ -46,6 +46,7 @@ The release build is signed with the template's debug key. That is fine for pers
 - `src/features/transfer/` — JSON file format, import preview, sharing and saving
 - `src/features/translation/` — translation service, model download, and the button in the word dialog
 - `src/features/phonetics/` — niqqud and pronunciation: model input and output, sound rules, service, model download and samples
+- `src/features/speech/` — Google Cloud speech: requests, saved recordings, playback and settings
 - `src/features/training/` — review scheduler, session queue, exercises and summary
 - `src/features/reminders/` — planning, scheduling and settings of local review reminders
 - `modules/mlkit-translation/` — Android native module around ML Kit

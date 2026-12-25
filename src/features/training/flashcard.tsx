@@ -11,10 +11,11 @@ import {
   PracticeNotice,
   useTapGuard,
   type ExerciseProps,
+  type TextMode,
 } from './exercise';
 
 /** Shows one side, then the other for self-assessment. Give it a new `key` for every attempt. */
-export function Flashcard({ mode, card, onAnswer, onNext, onSkip }: ExerciseProps) {
+export function Flashcard({ mode, card, onAnswer, onNext, onSkip }: ExerciseProps & { mode: Extract<TextMode, { exercise: 'flashcard' }> }) {
   const [revealed, setRevealed] = useState(false);
   const { entry } = card;
   const guarded = useTapGuard(revealed);

@@ -16,6 +16,27 @@ export const TRAINING_MODES = [
     label: 'Pronunciation → write Hebrew',
     exercise: 'writing',
     prompt: 'phonetic',
+    answer: 'hebrew',
+  },
+  {
+    id: 'LISTENING_TRANSLATION',
+    label: 'Listen → write English',
+    exercise: 'writing',
+    prompt: 'audio',
+    answer: 'english',
+  },
+  {
+    id: 'AUDIO_DICTATION',
+    label: 'Listen → write Hebrew',
+    exercise: 'writing',
+    prompt: 'audio',
+    answer: 'hebrew',
+  },
+  {
+    id: 'LISTENING_RECOGNITION',
+    label: 'Listen → choose English',
+    exercise: 'recognition',
+    prompt: 'audio',
   },
 ] as const;
 
