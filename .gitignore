@@ -49,5 +49,6 @@ example
 .claude/skills/expo-sqlite
 # @generated expo skills end
 
-
+.vscode
+.claude
 TODO.md
