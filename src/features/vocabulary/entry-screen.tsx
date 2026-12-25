@@ -7,11 +7,14 @@ import {
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
+  View,
 } from 'react-native';
 
 import { DialogScreen, dialogStyles } from '@/components/dialog-screen';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
+import { GenerateButton } from '@/features/examples/generate-button';
+import { useExampleGeneration } from '@/features/examples/use-example-generation';
 import { useFormGeneration } from '@/features/phonetics/use-form-generation';
 import { SpeechButton } from '@/features/speech/speech-button';
 import { AcceptedAnswers } from '@/features/training/accepted-answers';
@@ -22,7 +25,13 @@ import { useDraftTranslation } from '@/features/translation/use-draft-translatio
 
 import { DuplicateNotice } from './duplicate-notice';
 import { EntryField } from './entry-field';
-import type { SaveOptions, SaveResult, VocabularyDraft } from './repository';
+import {
+  generatedExampleOf,
+  type GeneratedExample,
+  type SaveOptions,
+  type SaveResult,
+  type VocabularyDraft,
+} from './repository';
 import { detectLanguage } from './text';
 import { useVocabulary } from './vocabulary-provider';
 import { WordFormField } from './word-form-field';
@@ -62,6 +71,9 @@ export function EntryScreen({ id, prefill = '' }: Props) {
       : newDraft(prefill)
   );
   const [forms, setForms] = useState<WordForms>(() => (existing ? formsOf(existing) : NO_FORMS));
+  const [generatedExample, setGeneratedExample] = useState<GeneratedExample | null>(() =>
+    existing ? generatedExampleOf(existing) : null
+  );
   const [problem, setProblem] = useState<Exclude<SaveResult, { status: 'saved' }> | null>(null);
 
   const editing = id !== undefined;
@@ -99,12 +111,19 @@ export function EntryScreen({ id, prefill = '' }: Props) {
     />
   );
 
+  const example = useExampleGeneration(draft, generatedExample, (fields, generated) => {
+    for (const [field, value] of Object.entries(fields)) {
+      setField(field as keyof VocabularyDraft, value);
+    }
+    if (generated) setGeneratedExample(generated);
+  });
+
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
   const save = (options?: SaveOptions) => {
     const result = editing
-      ? repository.update(id, draft, { ...options, forms })
-      : repository.create(draft, { ...options, forms });
+      ? repository.update(id, draft, { ...options, forms, generatedExample })
+      : repository.create(draft, { ...options, forms, generatedExample });
     if (result.status === 'saved') {
       if (!editing) setQuery('');
       router.dismissTo('/');
@@ -199,8 +218,36 @@ export function EntryScreen({ id, prefill = '' }: Props) {
               language="hebrew"
               value={draft.exampleHebrew}
               onChangeText={(value) => setField('exampleHebrew', value)}
-              action={translateButton('exampleHebrew')}
+              action={
+                <View style={styles.actions}>
+                  <GenerateButton
+                    busy={example.busy}
+                    disabled={!example.canGenerate}
+                    onGenerate={example.generate}
+                    onCancel={example.cancel}
+                  />
+                  {translateButton('exampleHebrew')}
+                </View>
+              }
             />
+            {example.busy && (
+              <ThemedText
+                type="small"
+                themeColor="textSecondary"
+                accessibilityLiveRegion="polite">
+                Writing an example. This can take a while; tap the button again to stop.
+              </ThemedText>
+            )}
+            {example.error !== null && (
+              <ThemedText themeColor="danger" accessibilityLiveRegion="polite">
+                {example.error}
+              </ThemedText>
+            )}
+            {!example.busy && example.note !== null && (
+              <ThemedText type="small" themeColor="textSecondary" accessibilityLiveRegion="polite">
+                {example.note}
+              </ThemedText>
+            )}
             <SpeechButton text={draft.exampleHebrew} subject="example" />
             <EntryField
               label="Example translation (optional)"
@@ -241,6 +288,9 @@ export function EntryScreen({ id, prefill = '' }: Props) {
 }
 
 const styles = StyleSheet.create({
+  actions: {
+    gap: Spacing.two,
+  },
   missing: {
     padding: Spacing.four,
     textAlign: 'center',

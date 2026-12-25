@@ -7,6 +7,7 @@ export type SettingKey =
   | 'activeDictionaryId'
   | 'translationWifiOnly'
   | 'phoneticsWifiOnly'
+  | 'examplesWifiOnly'
   | 'reviewIntervals'
   | 'reminders'
   | 'speechVoice'

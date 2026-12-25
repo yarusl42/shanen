@@ -29,6 +29,9 @@ export const vocabulary = sqliteTable(
     englishNormalized: text('english_normalized').notNull(),
     exampleHebrew: text('example_hebrew'),
     exampleEnglish: text('example_english'),
+    /** Who wrote the Hebrew example. Editing a generated one makes it the user's own. */
+    exampleOrigin: text('example_origin', { enum: ['generated', 'manual'] }),
+    exampleVersion: text('example_version'),
     /**
      * Optional niqqud and Latin pronunciation. `source` is the Hebrew text they belong to, so that
      * a form of an earlier spelling is recognized. See features/vocabulary/word-forms.ts.

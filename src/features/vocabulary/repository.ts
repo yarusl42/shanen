@@ -14,6 +14,9 @@ export type VocabularyDraft = {
   exampleEnglish: string;
 };
 
+/** An example sentence as a model wrote it. It counts as generated while it is not edited. */
+export type GeneratedExample = { text: string; version: string };
+
 /** A draft read from a file, which may come with the user's own niqqud and pronunciation. */
 export type ImportDraft = VocabularyDraft & { forms?: WordForms };
 
@@ -38,6 +41,8 @@ export type SaveOptions = {
   allowPartialDuplicate?: boolean;
   /** Without it, an update keeps the saved forms that still belong to the Hebrew text. */
   forms?: WordForms;
+  /** The last generated example. Without it, an update keeps the origin of an unchanged example. */
+  generatedExample?: GeneratedExample | null;
 };
 
 export type VocabularyRepository = ReturnType<typeof createVocabularyRepository>;
@@ -54,6 +59,22 @@ function toValues(draft: VocabularyDraft) {
 }
 
 type Values = ReturnType<typeof toValues>;
+
+/** The example of a saved entry, if it was generated. */
+export function generatedExampleOf(
+  entry: Pick<VocabularyEntry, 'exampleHebrew' | 'exampleOrigin' | 'exampleVersion'>
+): GeneratedExample | null {
+  return entry.exampleHebrew !== null && entry.exampleOrigin === 'generated'
+    ? { text: entry.exampleHebrew, version: entry.exampleVersion ?? '' }
+    : null;
+}
+
+function toExampleColumns(exampleHebrew: string | null, generated: GeneratedExample | null) {
+  if (exampleHebrew === null) return { exampleOrigin: null, exampleVersion: null };
+  return exampleHebrew === generated?.text.trim()
+    ? { exampleOrigin: 'generated' as const, exampleVersion: generated.version }
+    : { exampleOrigin: 'manual' as const, exampleVersion: null };
+}
 
 /** The sides that have no visible text. An entry with any of them cannot be saved. */
 export function findBlankSides(draft: VocabularyDraft): ('hebrew' | 'english')[] {
@@ -128,12 +149,18 @@ export function createVocabularyRepository(
       }
 
       const timestamp = now();
-      let forms = options.forms;
-      if (!forms && id !== null) {
+      let { forms, generatedExample } = options;
+      if ((!forms || generatedExample === undefined) && id !== null) {
         const [saved] = tx.select().from(vocabulary).where(eq(vocabulary.id, id)).all();
-        if (saved) forms = formsOf(saved);
+        if (saved) {
+          forms ??= formsOf(saved);
+          if (generatedExample === undefined) generatedExample = generatedExampleOf(saved);
+        }
       }
-      const formColumns = toFormColumns(forms ?? NO_FORMS, values.hebrew);
+      const formColumns = {
+        ...toFormColumns(forms ?? NO_FORMS, values.hebrew),
+        ...toExampleColumns(values.exampleHebrew, generatedExample ?? null),
+      };
       const [entry] =
         id === null
           ? tx
@@ -229,6 +256,7 @@ export function createVocabularyRepository(
           rows.push({
             ...values,
             ...toFormColumns(draft.forms ?? NO_FORMS, values.hebrew),
+            ...toExampleColumns(values.exampleHebrew, null),
             id: newId(),
             dictionaryId,
             createdAt: timestamp,

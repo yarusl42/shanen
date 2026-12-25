@@ -1,17 +1,17 @@
 # Hebrew–English learning app
 
-A personal, offline Android app for collecting Hebrew/English vocabulary. It is built in stages; the plan is in [docs/README.md](docs/README.md). Current stage: **10 — audio training**. It has several independent dictionaries, words with optional examples, transfer of a dictionary as a [JSON file](docs/dictionary-format.md), offline Hebrew–English translation, timed review with flashcards in both directions, multiple choice and [writing the Hebrew word](docs/phonetics.md#writing-exercise) from its pronunciation, optional local reminders when reviews are due, and [niqqud and Latin pronunciation](docs/phonetics.md) generated on the phone. Hebrew words can also be [spoken](docs/speech.md), with three listening exercises.
+A personal, offline Android app for collecting Hebrew/English vocabulary. It is built in stages; the plan is in [docs/README.md](docs/README.md). Current stage: **11 — example sentences**. It has several independent dictionaries, words with optional examples, transfer of a dictionary as a [JSON file](docs/dictionary-format.md), offline Hebrew–English translation, timed review with flashcards in both directions, multiple choice and [writing the Hebrew word](docs/phonetics.md#writing-exercise) from its pronunciation, optional local reminders when reviews are due, and [niqqud and Latin pronunciation](docs/phonetics.md) generated on the phone. Hebrew words can also be [spoken](docs/speech.md), with three listening exercises, and a language model on the phone can write [example sentences](docs/examples.md).
 
-Everything is stored on the device in SQLite. There is no backend or account. Translation uses Google ML Kit on the device; the network is only needed once, to download its Hebrew model. The same goes for niqqud and pronunciation, which use the Phonikud model (308 MB). Speech is made by Google Cloud with [your own API key](docs/speech.md#set-up-the-key), once for each text, and then plays offline.
+Everything is stored on the device in SQLite. There is no backend or account. Translation uses Google ML Kit on the device; the network is only needed once, to download its Hebrew model. The same goes for niqqud and pronunciation, which use the Phonikud model (308 MB), and for example sentences, which use DictaLM 3.0 (1.1 GB). Speech is made by Google Cloud with [your own API key](docs/speech.md#set-up-the-key), once for each text, and then plays offline.
 
 ## Develop
 
 ```bash
-npm install
+npm install         # downloads about 490 MB of llama.rn libraries the first time
 npx expo start      # press "a" for Android
 ```
 
-Expo Go runs everything except translation, niqqud and pronunciation, which need native code from `modules/`. For those, install a development build once, and again after native changes:
+Expo Go runs everything except translation, niqqud, pronunciation and example sentences, which need native code. It also keeps its own words, apart from those in the installed app. For those, install a development build once, and again after native changes:
 
 ```bash
 npx expo run:android
@@ -46,11 +46,13 @@ The release build is signed with the template's debug key. That is fine for pers
 - `src/features/transfer/` — JSON file format, import preview, sharing and saving
 - `src/features/translation/` — translation service, model download, and the button in the word dialog
 - `src/features/phonetics/` — niqqud and pronunciation: model input and output, sound rules, service, model download and samples
+- `src/features/examples/` — example sentences: prompt and checks, service, model download and samples
 - `src/features/speech/` — Google Cloud speech: requests, saved recordings, playback and settings
 - `src/features/training/` — review scheduler, session queue, exercises and summary
 - `src/features/reminders/` — planning, scheduling and settings of local review reminders
 - `modules/mlkit-translation/` — Android native module around ML Kit
 - `modules/hebrew-phonetics/` — Android native module that downloads the Phonikud model and runs it with ONNX Runtime
+- `modules/example-model/` — Android native module that downloads the language model; llama.rn runs it
 - `src/features/vocabulary/` — UI, repository, text normalization, duplicate rules and their tests
 - `src/db/` — Drizzle schema, migrations and seed
 
