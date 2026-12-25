@@ -18,6 +18,10 @@ export default function AppTabs() {
         <NativeTabs.Trigger.Label>Training</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="rectangle.on.rectangle" md="school" />
       </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="reader">
+        <NativeTabs.Trigger.Label>Reader</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="text.book.closed" md="auto_stories" />
+      </NativeTabs.Trigger>
     </NativeTabs>
   );
 }

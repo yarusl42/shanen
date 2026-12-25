@@ -227,6 +227,125 @@ export const reviewEvent = sqliteTable(
   (table) => [index('review_event_vocabulary_idx').on(table.vocabularyId, table.mode)]
 );
 
+/** A text imported for reading. Its original file is in the reader folder, named after the id. */
+export const readerDocument = sqliteTable(
+  'reader_document',
+  {
+    id: text('id').primaryKey(),
+    dictionaryId: text('dictionary_id')
+      .notNull()
+      .references(() => dictionary.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    format: text('format', { enum: ['txt', 'epub', 'pdf'] }).notNull(),
+    fileName: text('file_name').notNull(),
+    /** What the import could not keep, for the user to read. */
+    warnings: text('warnings', { mode: 'json' }).$type<string[]>().notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [index('reader_document_dictionary_idx').on(table.dictionaryId)]
+);
+
+/**
+ * A paragraph, heading or the like. Never changed once saved: recognizing a page again replaces its
+ * blocks by new ones with other ids. Words are numbered from the text, see features/reader/tokens.
+ */
+export const readerBlock = sqliteTable(
+  'reader_block',
+  {
+    documentId: text('document_id')
+      .notNull()
+      .references(() => readerDocument.id, { onDelete: 'cascade' }),
+    id: text('id').notNull(),
+    /** Chapter or page, starting at 1. Together with `position` this is the reading order. */
+    section: integer('section').notNull(),
+    position: integer('position').notNull(),
+    kind: text('kind', {
+      enum: ['paragraph', 'heading', 'list-item', 'quote', 'image', 'notice'],
+    }).notNull(),
+    /** Of a heading, 1 to 6. */
+    level: integer('level'),
+    /** Of a list item, such as `•` or `2.`. */
+    marker: text('marker'),
+    text: text('text').notNull(),
+    direction: text('direction', { enum: ['rtl', 'ltr'] }).notNull(),
+    styles: text('styles', { mode: 'json' })
+      .$type<{ start: number; end: number; style: 'bold' | 'italic' }[]>()
+      .notNull(),
+    /** The file of an image, in the folder of the document. */
+    asset: text('asset'),
+    /** Where the text comes from, such as `chapter2.xhtml` or `120-480` in a text file. */
+    source: text('source'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.documentId, table.id] }),
+    index('reader_block_order_idx').on(table.documentId, table.section, table.position),
+  ]
+);
+
+/** The pages of a PDF. */
+export const readerPage = sqliteTable(
+  'reader_page',
+  {
+    documentId: text('document_id')
+      .notNull()
+      .references(() => readerDocument.id, { onDelete: 'cascade' }),
+    /** Starts at 1. */
+    page: integer('page').notNull(),
+    /**
+     * `text`: read from the file. `missing`: has something on it, but no usable text.
+     * `recognized`: the user accepted recognized text. `skipped`: the user chose to leave it out.
+     */
+    status: text('status', {
+      enum: ['text', 'blank', 'missing', 'recognized', 'skipped'],
+    }).notNull(),
+    /** Raised whenever the text is replaced. Part of the ids of the new blocks. */
+    revision: integer('revision').notNull(),
+    /** Recognized text the user has not accepted yet. */
+    draft: text('draft', { mode: 'json' }).$type<{ text: string; confidence: number }>(),
+  },
+  (table) => [primaryKey({ columns: [table.documentId, table.page] })]
+);
+
+/** Where the user stopped reading. */
+export const readerState = sqliteTable('reader_state', {
+  documentId: text('document_id')
+    .primaryKey()
+    .references(() => readerDocument.id, { onDelete: 'cascade' }),
+  /** The block at the top of the screen; it may have been replaced since. */
+  blockId: text('block_id').notNull(),
+  section: integer('section').notNull(),
+  token: integer('token').notNull(),
+  /** Distance from the top of the screen to the word, in pixels. */
+  offset: real('offset').notNull(),
+  /** 0 to 1. */
+  progress: real('progress').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+});
+
+/** Something the app added to one occurrence of a word. The text itself stays as it is. */
+export const readerAnnotation = sqliteTable(
+  'reader_annotation',
+  {
+    documentId: text('document_id')
+      .notNull()
+      .references(() => readerDocument.id, { onDelete: 'cascade' }),
+    blockId: text('block_id').notNull(),
+    token: integer('token').notNull(),
+    kind: text('kind', { enum: ['niqqud'] }).notNull(),
+    /** The word when it was annotated. An annotation is only shown on exactly that word. */
+    original: text('original').notNull(),
+    value: text('value').notNull(),
+    /** `unresolved`: its block was replaced, so it no longer belongs to a word. */
+    status: text('status', { enum: ['active', 'unresolved'] }).notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.documentId, table.blockId, table.token, table.kind] })]
+);
+
+export type ReaderDocument = typeof readerDocument.$inferSelect;
+export type ReaderBlock = typeof readerBlock.$inferSelect;
+export type ReaderPage = typeof readerPage.$inferSelect;
+export type ReaderState = typeof readerState.$inferSelect;
 export type ReviewState = typeof reviewState.$inferSelect;
 export type TrainingSession = typeof trainingSession.$inferSelect;
 export type SessionItem = typeof sessionItem.$inferSelect;

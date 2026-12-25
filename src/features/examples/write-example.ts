@@ -22,7 +22,9 @@ export async function writeExample(
   draft: Pick<VocabularyDraft, 'hebrew' | 'english'>,
   examples: Pick<ExampleService, 'generate'>,
   translation: Pick<TranslationService, 'translate' | 'getState'>,
-  signal: AbortSignal
+  signal: AbortSignal,
+  /** Text around the word that shows which meaning is wanted. */
+  context?: string
 ): Promise<WrittenExample> {
   const fields: Fields = {};
   let hebrew = draft.hebrew.trim();
@@ -36,7 +38,7 @@ export async function writeExample(
     if (english) fields.english = english;
   }
 
-  const { sentence, usesWord } = await examples.generate(hebrew, english, { signal });
+  const { sentence, usesWord } = await examples.generate(hebrew, english, { context, signal });
   fields.exampleHebrew = sentence;
   fields.exampleEnglish =
     translation.getState().model === 'ready'

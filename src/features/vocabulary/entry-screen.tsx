@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useRef, useState } from 'react';
 import {
   Alert,
@@ -32,7 +32,7 @@ import {
   type SaveResult,
   type VocabularyDraft,
 } from './repository';
-import { detectLanguage } from './text';
+import { detectLanguage, type Language } from './text';
 import { useVocabulary } from './vocabulary-provider';
 import { WordFormField } from './word-form-field';
 import { formsOf, NO_FORMS, type FormName, type WordForm, type WordForms } from './word-forms';
@@ -42,19 +42,38 @@ type Props = {
   id?: string;
   /** Text to start a new entry with, placed in the field of its language. */
   prefill?: string;
+  /** The language of `prefill`, for text that mixes both. */
+  language?: Language;
+  /** A Hebrew example to start a new entry with. The user can change it like any other. */
+  example?: string;
+  /** Where to go after saving or deleting. */
+  returnTo?: Href;
+  /** Other entries are opened with these too, so that they return to the same place. */
+  returnParams?: Record<string, string>;
 };
 
-function newDraft(prefill: string): VocabularyDraft {
-  const hebrew = detectLanguage(prefill) === 'hebrew';
+function newDraft(
+  prefill: string,
+  language: Language | null,
+  exampleHebrew: string
+): VocabularyDraft {
+  const hebrew = language === 'hebrew';
   return {
     hebrew: hebrew ? prefill : '',
     english: hebrew ? '' : prefill,
-    exampleHebrew: '',
+    exampleHebrew,
     exampleEnglish: '',
   };
 }
 
-export function EntryScreen({ id, prefill = '' }: Props) {
+export function EntryScreen({
+  id,
+  prefill = '',
+  language,
+  example: exampleText = '',
+  returnTo = '/',
+  returnParams,
+}: Props) {
   const router = useRouter();
   const { repository, setQuery } = useVocabulary();
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -68,7 +87,7 @@ export function EntryScreen({ id, prefill = '' }: Props) {
           exampleHebrew: existing.exampleHebrew ?? '',
           exampleEnglish: existing.exampleEnglish ?? '',
         }
-      : newDraft(prefill)
+      : newDraft(prefill, language ?? detectLanguage(prefill), exampleText)
   );
   const [forms, setForms] = useState<WordForms>(() => (existing ? formsOf(existing) : NO_FORMS));
   const [generatedExample, setGeneratedExample] = useState<GeneratedExample | null>(() =>
@@ -126,7 +145,7 @@ export function EntryScreen({ id, prefill = '' }: Props) {
       : repository.create(draft, { ...options, forms, generatedExample });
     if (result.status === 'saved') {
       if (!editing) setQuery('');
-      router.dismissTo('/');
+      router.dismissTo(returnTo);
       return;
     }
     setProblem(result);
@@ -143,7 +162,7 @@ export function EntryScreen({ id, prefill = '' }: Props) {
         style: 'destructive',
         onPress: () => {
           repository.remove(id);
-          router.dismissTo('/');
+          router.dismissTo(returnTo);
         },
       },
     ]);
@@ -168,7 +187,7 @@ export function EntryScreen({ id, prefill = '' }: Props) {
             {problem?.status === 'duplicate' && (
               <DuplicateNotice
                 duplicate={problem.duplicate}
-                onOpen={(entryId) => router.push({ pathname: '/entry', params: { id: entryId } })}
+                onOpen={(entryId) => router.push({ pathname: '/entry', params: { ...returnParams, id: entryId } })}
                 onSaveAnyway={() => save({ allowPartialDuplicate: true })}
               />
             )}

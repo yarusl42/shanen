@@ -198,3 +198,18 @@ describe('dictionary scope', () => {
     expect(other.create(draft('ספר', 'book')).status).toBe('saved');
   });
 });
+
+describe('findSide', () => {
+  it('finds a word by one side only, in its own dictionary', () => {
+    const { db, repository, forDictionary } = setup();
+    db.insert(dictionary).values({ id: 'other', name: 'Other', createdAt: 1 }).run();
+    const book = add(repository, draft('ספר', 'book'));
+    const barber = add(repository, draft('ספר', 'barber'));
+    add(repository, draft('בית ספר', 'school'));
+    add(forDictionary('other'), draft('ספר', 'frontier'));
+    expect(repository.findSide('hebrew', ' סֵפֶר ').map(({ id }) => id)).toEqual([barber.id, book.id]);
+    expect(repository.findSide('english', 'BOOK').map(({ id }) => id)).toEqual([book.id]);
+    expect(repository.findSide('english', 'ספר')).toEqual([]);
+    expect(repository.findSide('hebrew', '  ')).toEqual([]);
+  });
+});

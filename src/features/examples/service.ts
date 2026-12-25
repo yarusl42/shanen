@@ -179,7 +179,7 @@ export function createExampleService(
       stop = () => model.stop();
       signal?.addEventListener('abort', stop);
 
-      const prompt = buildPrompt(request);
+      let prompt = buildPrompt(request);
       let fallback: string | null = null;
       for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
         const output = await model.complete({
@@ -192,7 +192,12 @@ export function createExampleService(
         });
         throwIfCancelled();
         const sentence = parseSentence(output, prompt);
-        if (sentence === null || repeatsContext(sentence, request.context)) continue;
+        if (sentence === null) continue;
+        if (repeatsContext(sentence, request.context)) {
+          // It clings to the text. The meaning alone has to do then, if there is one.
+          if (request.english.trim()) prompt = buildPrompt({ ...request, context: undefined });
+          continue;
+        }
         if (usesWord(sentence, request.hebrew)) {
           return { sentence, usesWord: true, ms: Date.now() - start, loadMs };
         }

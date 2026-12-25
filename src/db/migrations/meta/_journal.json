@@ -57,6 +57,13 @@
       "when": 1798211074467,
       "tag": "0007_example_origin",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798215226470,
+      "tag": "0008_reader",
+      "breakpoints": true
     }
   ]
 }

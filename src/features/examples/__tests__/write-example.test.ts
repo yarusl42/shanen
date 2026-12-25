@@ -36,3 +36,9 @@ it('keeps the example when only its translation fails', async () => {
   const { fields } = await writeExample({ hebrew: 'כלב', english: 'dog' }, { generate }, translation, signal);
   expect(fields).toEqual({ exampleHebrew: 'הכלב ישן.', exampleEnglish: '' });
 });
+
+it('passes on the sentence the word is from', async () => {
+  const { generate, translation } = setup();
+  await writeExample({ hebrew: 'כלב', english: 'dog' }, { generate }, translation, signal, 'הכלב נבח.');
+  expect(generate).toHaveBeenCalledWith('כלב', 'dog', { context: 'הכלב נבח.', signal });
+});

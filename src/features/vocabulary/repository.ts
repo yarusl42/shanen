@@ -213,6 +213,19 @@ export function createVocabularyRepository(
       return entry ?? null;
     },
 
+    /** Entries whose Hebrew or English is this text, by the same rules as the duplicate check. */
+    findSide(side: 'hebrew' | 'english', text: string): VocabularyEntry[] {
+      const key = normalizeText(text);
+      if (!key) return [];
+      const column = side === 'hebrew' ? vocabulary.hebrewNormalized : vocabulary.englishNormalized;
+      return db
+        .select()
+        .from(vocabulary)
+        .where(and(inDictionary, eq(column, key)))
+        .orderBy(desc(vocabulary.createdAt))
+        .all();
+    },
+
     create(draft: VocabularyDraft, options: SaveOptions = {}) {
       return save(null, draft, options);
     },

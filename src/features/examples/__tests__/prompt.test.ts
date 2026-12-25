@@ -89,6 +89,8 @@ describe('usesWord', () => {
 it('recognizes the text it was given', () => {
   const context = 'אתמול ירד גשם. בסתיו כל עלה נופל מהעץ!';
   expect(repeatsContext('בסתיו כל עלה נופל מהעץ.', context)).toBe(true);
+  expect(repeatsContext('כל עלה בסתיו נופל מהעץ.', context)).toBe(true);
+  expect(repeatsContext('הילדים חזרו לבית הספר וסיפרו לחבריהם על הטיול.', 'ביום ראשון חזרו הילדים לבית הספר וסיפרו לחברים על הטיול.')).toBe(true);
   expect(repeatsContext('עלה ירוק נפל על השולחן.', context)).toBe(false);
   expect(repeatsContext('עלה ירוק נפל על השולחן.')).toBe(false);
 });

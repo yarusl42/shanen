@@ -1,0 +1,22 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.pdftext'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.pdftext"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+    consumerProguardFiles "consumer-rules.pro"
+  }
+}
+
+dependencies {
+  // Both are Apache 2.0. Tesseract4Android is only published on JitPack.
+  implementation 'io.legere:pdfiumandroid:1.0.35'
+  implementation 'cz.adaptech.tesseract4android:tesseract4android-openmp:4.9.0'
+}

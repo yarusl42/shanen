@@ -58,6 +58,10 @@ function Screens() {
         <Stack.Screen name="speech" options={{ presentation: 'modal' }} />
         <Stack.Screen name="phonetics-samples" options={{ presentation: 'modal' }} />
         <Stack.Screen name="session" />
+        <Stack.Screen name="read" />
+        <Stack.Screen name="reader-import" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="reader-pages" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="reader-page" options={{ presentation: 'modal' }} />
         <Stack.Screen name="intervals" options={{ presentation: 'modal' }} />
         <Stack.Screen name="reminders" options={{ presentation: 'modal' }} />
       </Stack>

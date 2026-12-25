@@ -131,10 +131,11 @@ export function parseSentence(output: string, { label }: Pick<Prompt, 'label'>):
   return sentence;
 }
 
-/** The model sometimes hands back the text it was given, which is no new example. */
+/** The model sometimes hands back the text it was given, or its words in another order. */
 export function repeatsContext(sentence: string, context = ''): boolean {
-  const words = (text: string) => ` ${hebrewWords(normalizeText(text)).join(' ')} `;
-  return words(context).includes(words(sentence));
+  const given = new Set(hebrewWords(normalizeText(context)));
+  const words = hebrewWords(normalizeText(sentence));
+  return words.filter((word) => given.has(word)).length >= words.length * 0.7;
 }
 
 const FINAL_LETTERS: Record<string, string> = { ך: 'כ', ם: 'מ', ן: 'נ', ף: 'פ', ץ: 'צ' };

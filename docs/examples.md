@@ -24,12 +24,12 @@ Dicta publishes GGUF files only for the Thinking model, so this is a community c
 1. The model writes an English sentence with the given meaning, and then the same in Hebrew. In a comparison on 80 words, this kept to the right meaning more often than asking for Hebrew alone. The English one is thrown away.
 2. A grammar limits the output to those two lines: one Hebrew sentence of 3 to 14 words.
 3. `parseSentence` refuses anything else, such as output that was cut off. The app then tries again, up to three times.
-4. It also tries again when it does not find the word or a form of it, or when the sentence only repeats the given context. This check compares letters and can miss irregular forms, so after three times the sentence is still offered, with a warning.
+4. It also tries again when it does not find the word or a form of it, or when most words of the sentence are from the given context. After such a repeat it asks without the context, by the meaning alone. This check compares letters and can miss irregular forms, so after three times the sentence is still offered, with a warning.
 5. ML Kit translates the sentence, when its model is downloaded.
 
 A word or meaning in the prompt cannot end its turn or change the grammar: `buildPrompt` removes the characters for that.
 
-`service.generate(hebrew, english, { context, signal })` also takes the text around a word, for the reader of a later stage. The word dialog does not use it.
+`service.generate(hebrew, english, { context, signal })` also takes the text around a word, for the [reader](reader.md). The word dialog does not use it.
 
 `vocabulary.example_origin` tells generated examples from the user's own. Editing a generated one makes it the user's own. The app asks before it replaces the user's own, and never writes examples unasked.
 

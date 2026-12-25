@@ -12,7 +12,9 @@ export type SettingKey =
   | 'reminders'
   | 'speechVoice'
   | 'speechMonthlyLimit'
-  | 'listeningAutoPlay';
+  | 'listeningAutoPlay'
+  | 'readerFontSize'
+  | 'recognitionWifiOnly';
 
 export function getSetting(db: AppDatabase, key: SettingKey): string | null {
   const [row] = db.select().from(setting).where(eq(setting.key, key)).all();
