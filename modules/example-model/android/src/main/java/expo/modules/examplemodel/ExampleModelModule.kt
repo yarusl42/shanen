@@ -20,11 +20,18 @@ import kotlinx.coroutines.withContext
 private const val PROGRESS_EVENT = "onDownloadProgress"
 private const val SPARE_BYTES = 200L * 1024 * 1024
 
-/**
- * Downloads and stores the language model for example sentences. llama.rn runs it. The download
- * works like the one in modules/hebrew-phonetics.
- */
-class ExampleModelModule : Module() {
+/** The language model for example sentences. llama.rn runs it. */
+class ExampleModelModule : ModelFileModule("ExampleModel", "examples", "gguf")
+
+/** The speech model for transcripts. whisper.rn runs it. */
+class SpeechModelModule : ModelFileModule("SpeechModel", "transcription", "bin")
+
+/** Downloads and stores one model. The download works like the one in modules/hebrew-phonetics. */
+abstract class ModelFileModule(
+  private val moduleName: String,
+  private val folder: String,
+  private val extension: String
+) : Module() {
   private val downloadLock = Mutex()
   @Volatile private var cancelled = false
 
@@ -33,12 +40,12 @@ class ExampleModelModule : Module() {
 
   /** Not part of Android backups: it can be downloaded again. */
   private val directory: File
-    get() = File(context.noBackupFilesDir, "examples")
+    get() = File(context.noBackupFilesDir, folder)
 
-  private fun modelFile(sha256: String) = File(directory, "$sha256.gguf")
+  private fun modelFile(sha256: String) = File(directory, "$sha256.$extension")
 
   override fun definition() = ModuleDefinition {
-    Name("ExampleModel")
+    Name(moduleName)
     Events(PROGRESS_EVENT)
 
     // Null when the model is not downloaded.

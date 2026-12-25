@@ -14,7 +14,8 @@ export type SettingKey =
   | 'speechMonthlyLimit'
   | 'listeningAutoPlay'
   | 'readerFontSize'
-  | 'recognitionWifiOnly';
+  | 'recognitionWifiOnly'
+  | 'transcriptionWifiOnly';
 
 export function getSetting(db: AppDatabase, key: SettingKey): string | null {
   const [row] = db.select().from(setting).where(eq(setting.key, key)).all();

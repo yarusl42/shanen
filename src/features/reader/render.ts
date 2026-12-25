@@ -14,6 +14,8 @@ export type PageBlock = {
   pieces: Piece[];
   /** A picture as a data URI. */
   image?: string;
+  /** When it is said, such as `1:05`. */
+  time?: string;
 };
 
 /** Blocks that are loaded and removed together. */
@@ -53,7 +55,7 @@ export function marksByBlock(marks: Mark[]): Map<string, Map<number, Mark>> {
 const NO_MARKS: Map<number, Mark> = new Map();
 
 /** Splits a block into words and what is between them, with added niqqud and styles. */
-export function toPageBlock(block: Block, marks = NO_MARKS, image?: string): PageBlock {
+export function toPageBlock(block: Block, marks = NO_MARKS, image?: string, time?: string): PageBlock {
   const { text, styles } = block;
   const pieces: Piece[] = [];
   const styleAt = (position: number) => {
@@ -79,7 +81,7 @@ export function toPageBlock(block: Block, marks = NO_MARKS, image?: string): Pag
   }
   add(position, text.length);
   const { id, kind, level, marker, direction } = block;
-  return { id, kind, level, marker, dir: direction, pieces, ...(image && { image }) };
+  return { id, kind, level, marker, dir: direction, pieces, ...(image && { image }), ...(time && { time }) };
 }
 
 /** A place in the text: the word with this number in this block. */

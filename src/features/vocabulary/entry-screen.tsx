@@ -15,6 +15,9 @@ import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { GenerateButton } from '@/features/examples/generate-button';
 import { useExampleGeneration } from '@/features/examples/use-example-generation';
+import { OriginalSpeech } from '@/features/media/original-speech';
+import { useMedia } from '@/features/media/media-provider';
+import type { Heard } from '@/features/media/repository';
 import { useFormGeneration } from '@/features/phonetics/use-form-generation';
 import { SpeechButton } from '@/features/speech/speech-button';
 import { AcceptedAnswers } from '@/features/training/accepted-answers';
@@ -46,6 +49,8 @@ type Props = {
   language?: Language;
   /** A Hebrew example to start a new entry with. The user can change it like any other. */
   example?: string;
+  /** Where the word is said in a recording. */
+  heard?: Heard;
   /** Where to go after saving or deleting. */
   returnTo?: Href;
   /** Other entries are opened with these too, so that they return to the same place. */
@@ -71,11 +76,14 @@ export function EntryScreen({
   prefill = '',
   language,
   example: exampleText = '',
+  heard,
   returnTo = '/',
   returnParams,
 }: Props) {
   const router = useRouter();
   const { repository, setQuery } = useVocabulary();
+  const { repository: media } = useMedia();
+  const [source, setSource] = useState(() => (id === undefined ? (heard ?? null) : media.getSource(id)));
   const scrollRef = useRef<ScrollViewInstance>(null);
 
   const [existing] = useState(() => (id === undefined ? null : repository.get(id)));
@@ -144,6 +152,8 @@ export function EntryScreen({
       ? repository.update(id, draft, { ...options, forms, generatedExample })
       : repository.create(draft, { ...options, forms, generatedExample });
     if (result.status === 'saved') {
+      if (source === null) media.removeSource(result.entry.id);
+      else if (!editing) media.setSource({ ...source, vocabularyId: result.entry.id });
       if (!editing) setQuery('');
       router.dismissTo(returnTo);
       return;
@@ -206,6 +216,7 @@ export function EntryScreen({
               autoFocus={!editing && draft.hebrew === ''}
             />
             <SpeechButton text={draft.hebrew} subject="word" />
+            {source !== null && <OriginalSpeech heard={source} onRemove={() => setSource(null)} />}
             <EntryField
               label="English"
               language="english"

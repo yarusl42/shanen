@@ -27,6 +27,7 @@ const ERRORS: Partial<Record<ExampleErrorCode, string>> = {
   'too-long': 'This text is too long for an example. You can enter one yourself.',
   'no-hebrew': 'The Hebrew field has no Hebrew letters.',
   'no-sentence': 'No usable sentence came out. Try again, or enter one yourself.',
+  busy: 'A transcript is being made, which needs the memory. Try again when it is done.',
   failed: 'Could not generate an example. Try again, or enter one yourself.',
 };
 

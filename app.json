@@ -17,6 +17,8 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
+      "allowBackup": false,
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
       "predictiveBackGestureEnabled": false,
       "package": "com.anonymous.learningapp"
     },
@@ -58,7 +60,9 @@
         {
           "enableOpenCLAndHexagon": false
         }
-      ]
+      ],
+      "expo-video",
+      "./plugins/with-release-signing"
     ],
     "experiments": {
       "typedRoutes": true,

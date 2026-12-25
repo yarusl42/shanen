@@ -97,6 +97,19 @@ export function LibraryScreen() {
             />
           </Pressable>
         </View>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push('/media')}
+          style={({ pressed }) => [styles.media, pressed && styles.pressed]}>
+          <SymbolView
+            name={{ ios: 'play.rectangle', android: 'smart_display', web: 'smart_display' }}
+            tintColor={theme.accent}
+            size={24}
+          />
+          <ThemedText themeColor="accent" style={styles.bold}>
+            Videos and recordings
+          </ThemedText>
+        </Pressable>
         <FlatList
           data={documents}
           keyExtractor={({ id }) => id}
@@ -186,6 +199,13 @@ const styles = StyleSheet.create({
   },
   heading: {
     flex: 1,
+  },
+  media: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    minHeight: 48,
+    paddingHorizontal: Spacing.three,
   },
   title: {
     fontSize: 28,

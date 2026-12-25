@@ -1,11 +1,13 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 
-import { DatabaseProvider } from '@/db/database-provider';
+import { DatabaseProvider, useDatabaseControl } from '@/db/database-provider';
 import { DictionaryProvider, useDictionaries } from '@/features/dictionaries/dictionary-provider';
 import { ExampleProvider } from '@/features/examples/example-provider';
+import { MediaProvider } from '@/features/media/media-provider';
 import { PhoneticsProvider } from '@/features/phonetics/phonetics-provider';
 import { ReminderProvider } from '@/features/reminders/reminder-provider';
 import { SpeechProvider } from '@/features/speech/speech-provider';
@@ -28,7 +30,9 @@ export default function RootLayout() {
                 <ExampleProvider>
                   <SpeechProvider>
                     <ReminderProvider>
-                      <Screens />
+                      <MediaProvider>
+                        <Screens />
+                      </MediaProvider>
                     </ReminderProvider>
                   </SpeechProvider>
                 </ExampleProvider>
@@ -43,6 +47,14 @@ export default function RootLayout() {
 
 function Screens() {
   const { active } = useDictionaries();
+  const router = useRouter();
+  const { restored } = useDatabaseControl();
+
+  // How a restore ended, and what has to be set up again after it.
+  useEffect(() => {
+    if (restored !== null) router.push('/backup');
+  }, [restored, router]);
+
   return (
     <VocabularyProvider dictionaryId={active.id}>
       <Stack screenOptions={{ headerShown: false }}>
@@ -62,6 +74,12 @@ function Screens() {
         <Stack.Screen name="reader-import" options={{ presentation: 'modal' }} />
         <Stack.Screen name="reader-pages" options={{ presentation: 'modal' }} />
         <Stack.Screen name="reader-page" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="media" />
+        <Stack.Screen name="media-import" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="watch" />
+        <Stack.Screen name="segment" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="transcription" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="backup" options={{ presentation: 'modal' }} />
         <Stack.Screen name="intervals" options={{ presentation: 'modal' }} />
         <Stack.Screen name="reminders" options={{ presentation: 'modal' }} />
       </Stack>

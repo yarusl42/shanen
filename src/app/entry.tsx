@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, type Href } from 'expo-router';
 
 import { EntryScreen } from '@/features/vocabulary/entry-screen';
 import { VocabularyProvider } from '@/features/vocabulary/vocabulary-provider';
@@ -8,14 +8,26 @@ type Params = {
   prefill?: string;
   language?: string;
   example?: string;
-  /** Set together by the reader, whose words go to the dictionary of the text. */
-  reader?: string;
+  /** Set by the reader or by a transcript, whose words go to the dictionary of the text. */
   dictionary?: string;
+  reader?: string;
+  media?: string;
+  /** Where the word is said in the recording, in milliseconds. */
+  heardFrom?: string;
+  heardTo?: string;
 };
 
 export default function EntryRoute() {
-  const { id, prefill, language, example, reader, dictionary } = useLocalSearchParams<Params>();
-  if (!reader || !dictionary) return <EntryScreen id={id} prefill={prefill} />;
+  const { id, prefill, language, example, dictionary, reader, media, heardFrom, heardTo } =
+    useLocalSearchParams<Params>();
+  if (!dictionary || (!reader && !media)) return <EntryScreen id={id} prefill={prefill} />;
+  const returnTo: Href = media
+    ? { pathname: '/watch', params: { id: media } }
+    : { pathname: '/read', params: { id: reader } };
+  const heard =
+    media && Number(heardTo) > Number(heardFrom)
+      ? { mediaId: media, startMs: Number(heardFrom), endMs: Number(heardTo) }
+      : undefined;
   return (
     <VocabularyProvider dictionaryId={dictionary}>
       <EntryScreen
@@ -23,8 +35,9 @@ export default function EntryRoute() {
         prefill={prefill}
         language={language === 'hebrew' || language === 'english' ? language : undefined}
         example={example}
-        returnTo={{ pathname: '/read', params: { id: reader } }}
-        returnParams={{ reader, dictionary }}
+        heard={heard}
+        returnTo={returnTo}
+        returnParams={{ ...(media ? { media } : { reader: reader ?? '' }), dictionary }}
       />
     </VocabularyProvider>
   );

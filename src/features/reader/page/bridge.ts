@@ -24,6 +24,8 @@ export type ToPage =
   | { type: 'size'; size: number }
   | { type: 'colors'; colors: PageColors }
   | { type: 'overlay'; open: boolean }
+  /** What is being said. With `scroll` it is brought into view, unless the user is elsewhere. */
+  | { type: 'current'; chunk: number; block: string | null; scroll: boolean }
   | { type: 'deselect' };
 
 /** From the page to the app. `id` numbers the selections, so that late answers can be ignored. */
@@ -34,7 +36,9 @@ export type FromPage =
   | { type: 'select'; id: number; start: Place; end: Place }
   | { type: 'deselect' }
   | { type: 'action'; name: ToolbarAction; id: number }
-  | { type: 'dismiss' };
+  | { type: 'dismiss' }
+  /** The time of a block was tapped. */
+  | { type: 'time'; block: string };
 
 const ACTIONS: unknown[] = ['copy', 'save', 'niqqud', 'translate'] satisfies ToolbarAction[];
 const MAX_MESSAGE = 2000;
@@ -67,6 +71,8 @@ export function parseMessage(data: string): FromPage | null {
       return { type };
     case 'need':
       return isIndex(message.index) ? { type, index: message.index } : null;
+    case 'time':
+      return isBlockId(message.block) ? { type, block: message.block } : null;
     case 'position': {
       const place = toPlace(message);
       const { offset, end } = message;

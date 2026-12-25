@@ -17,6 +17,10 @@ body { margin: 0; padding: 0 24px; color: var(--text); font: var(--size)/1.7 san
 .l1 { font-size: 1.5em; } .l2 { font-size: 1.3em; } .l3 { font-size: 1.15em; }
 .list-item { margin-inline-start: 1.6em; }
 .marker { display: inline-block; min-width: 1.6em; margin-inline-start: -1.6em; color: var(--secondary); }
+.time { display: block; width: fit-content; min-height: 32px; margin: 0; padding: 4px 12px 0 0; border: 0;
+  background: none; color: var(--accent); font: 14px/28px sans-serif; direction: ltr; }
+.current { box-shadow: -4px 0 0 var(--background), -8px 0 0 var(--accent); }
+.current[dir=rtl] { box-shadow: 4px 0 0 var(--background), 8px 0 0 var(--accent); }
 .quote { margin-inline: 1.2em; }
 .notice { color: var(--secondary); font-size: 0.85em; text-align: center; }
 .image { text-align: center; }
@@ -56,6 +60,7 @@ const SCRIPT = String.raw`
   var selectionId = 0;
   var marks = [];
   var drag = null;
+  var current = null;
   var HEBREW = /[\u0590-\u05FF\uFB1D-\uFB4F]/;
 
   function post(message) { window.ReactNativeWebView.postMessage(JSON.stringify(message)); }
@@ -75,6 +80,12 @@ const SCRIPT = String.raw`
     if (data.kind === 'heading') {
       block.setAttribute('role', 'heading');
       block.setAttribute('aria-level', data.level || 2);
+    }
+    if (data.id === current) block.classList.add('current');
+    if (data.time) {
+      var time = element('button', 'time', block);
+      time.textContent = data.time;
+      time.setAttribute('aria-label', 'Play from ' + data.time);
     }
     if (data.marker) element('span', 'marker', block).textContent = data.marker;
     if (data.image && /^data:image\/(jpeg|png|gif|webp);base64,[A-Za-z0-9+\/=]+$/.test(data.image)) {
@@ -165,6 +176,28 @@ const SCRIPT = String.raw`
 
   function applyColors(colors) {
     Object.keys(colors).forEach(function (name) { root.style.setProperty('--' + name, colors[name]); });
+  }
+
+  // What is being said -----------------------------------------------------------------------
+
+  var lastTouch = 0;
+  document.addEventListener('touchstart', function () { lastTouch = Date.now(); }, { passive: true });
+
+  function setCurrent(message) {
+    var old = current && findBlock(current);
+    if (old) old.classList.remove('current');
+    current = message.block;
+    var block = current && findBlock(current);
+    if (block) block.classList.add('current');
+    // Not while the user is looking at something else.
+    if (!message.scroll || !current || selection || Date.now() - lastTouch < 5000) return;
+    var target = block || (chunks[message.chunk] && chunks[message.chunk].node);
+    if (!target) return;
+    var rect = target.getBoundingClientRect();
+    if (rect.top < 0 || rect.bottom > window.innerHeight * 0.85) {
+      touched = true;
+      window.scrollBy({ top: rect.top - window.innerHeight * 0.2, behavior: block ? 'smooth' : 'auto' });
+    }
   }
 
   // Reading position -------------------------------------------------------------------------
@@ -430,6 +463,8 @@ const SCRIPT = String.raw`
   document.addEventListener('click', function (event) {
     if (toolbar.contains(event.target) || handles.indexOf(event.target) >= 0) return;
     touched = true;
+    var time = event.target.closest && event.target.closest('.time');
+    if (time) return post({ type: 'time', block: time.closest('.k').dataset.id });
     if (overlayOpen) {
       overlayOpen = false;
       post({ type: 'dismiss' });
@@ -524,6 +559,7 @@ const SCRIPT = String.raw`
     else if (message.type === 'colors') applyColors(message.colors);
     else if (message.type === 'overlay') overlayOpen = message.open;
     else if (message.type === 'deselect') clearSelection();
+    else if (message.type === 'current') setCurrent(message);
   }
   // react-native-webview delivers messages to the document on Android and to the window on iOS.
   document.addEventListener('message', receive);

@@ -1,4 +1,5 @@
 import {
+  foreignKey,
   index,
   integer,
   primaryKey,
@@ -342,6 +343,97 @@ export const readerAnnotation = sqliteTable(
   (table) => [primaryKey({ columns: [table.documentId, table.blockId, table.token, table.kind] })]
 );
 
+/**
+ * A video or audio file imported to learn from. The app keeps its own copy in the media folder, named
+ * after the id. Its transcript is made on the phone.
+ */
+export const media = sqliteTable(
+  'media',
+  {
+    id: text('id').primaryKey(),
+    dictionaryId: text('dictionary_id')
+      .notNull()
+      .references(() => dictionary.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    kind: text('kind', { enum: ['video', 'audio'] }).notNull(),
+    /** As it was called where it came from. */
+    fileName: text('file_name').notNull(),
+    bytes: integer('bytes').notNull(),
+    durationMs: integer('duration_ms').notNull(),
+    /** What is spoken, as chosen by the user. */
+    language: text('language', { enum: ['he', 'en'] }).notNull(),
+    /** `partial`: the transcript reaches up to `transcribedMs` and can be continued. */
+    status: text('status', { enum: ['none', 'partial', 'done'] }).notNull(),
+    transcribedMs: integer('transcribed_ms').notNull(),
+    /** What made the transcript. */
+    model: text('model'),
+    /** Where the user stopped playing. */
+    positionMs: integer('position_ms').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [index('media_dictionary_idx').on(table.dictionaryId)]
+);
+
+/** A piece of a transcript with its time in the file. The times never change. */
+export const transcriptSegment = sqliteTable(
+  'transcript_segment',
+  {
+    mediaId: text('media_id')
+      .notNull()
+      .references(() => media.id, { onDelete: 'cascade' }),
+    id: text('id').notNull(),
+    startMs: integer('start_ms').notNull(),
+    endMs: integer('end_ms').notNull(),
+    text: text('text').notNull(),
+    /** What was recognized, once the user has corrected `text`. */
+    recognized: text('recognized'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.mediaId, table.id] }),
+    index('transcript_segment_order_idx').on(table.mediaId, table.startMs),
+  ]
+);
+
+/** Like reader_annotation: something added to one word of a transcript. */
+export const transcriptAnnotation = sqliteTable(
+  'transcript_annotation',
+  {
+    mediaId: text('media_id').notNull(),
+    segmentId: text('segment_id').notNull(),
+    token: integer('token').notNull(),
+    kind: text('kind', { enum: ['niqqud'] }).notNull(),
+    original: text('original').notNull(),
+    value: text('value').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.mediaId, table.segmentId, table.token, table.kind] }),
+    foreignKey({
+      columns: [table.mediaId, table.segmentId],
+      foreignColumns: [transcriptSegment.mediaId, transcriptSegment.id],
+    }).onDelete('cascade'),
+  ]
+);
+
+/** Where a word was heard. Playing it plays that part of the file; training does not use it. */
+export const vocabularySource = sqliteTable(
+  'vocabulary_source',
+  {
+    vocabularyId: text('vocabulary_id')
+      .primaryKey()
+      .references(() => vocabulary.id, { onDelete: 'cascade' }),
+    mediaId: text('media_id')
+      .notNull()
+      .references(() => media.id, { onDelete: 'cascade' }),
+    startMs: integer('start_ms').notNull(),
+    endMs: integer('end_ms').notNull(),
+  },
+  (table) => [index('vocabulary_source_media_idx').on(table.mediaId)]
+);
+
+export type Media = typeof media.$inferSelect;
+export type TranscriptSegment = typeof transcriptSegment.$inferSelect;
+export type VocabularySource = typeof vocabularySource.$inferSelect;
 export type ReaderDocument = typeof readerDocument.$inferSelect;
 export type ReaderBlock = typeof readerBlock.$inferSelect;
 export type ReaderPage = typeof readerPage.$inferSelect;
