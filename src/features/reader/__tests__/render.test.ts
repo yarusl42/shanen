@@ -30,7 +30,7 @@ describe('page blocks', () => {
     expect(show('אחר')).toBe(blocks[0].text);
   });
   it('are loaded in chunks of limited size', () => {
-    const outline = Array.from({ length: 100 }, (_, index) => ({ id: `b${index}`, section: 1, length: index === 50 ? 9000 : 500 }));
+    const outline = Array.from({ length: 100 }, (_, index) => ({ id: `b${index}`, section: 1, direction: 'rtl' as const, length: index === 50 ? 9000 : 500 }));
     const chunks = toChunks(outline);
     expect(chunks.flatMap(({ ids }) => ids)).toEqual(outline.map(({ id }) => id));
     chunks.forEach(({ ids, length }) => expect(length <= 3000 || ids.length === 1).toBe(true));
@@ -121,8 +121,8 @@ describe('messages of the page', () => {
   });
   it.each([
     'x', 'null', '[]', '1', '{}', '{"type":"eval"}', '{"type":"need","index":-1}', '{"type":"need","index":"1"}',
-    '{"type":"action","name":"delete","id":1}', '{"type":"position","block":"../x","word":0,"offset":0}',
-    '{"type":"position","block":"a","word":0,"offset":null}', '{"type":"select","id":1,"start":{"block":"a","word":1.5},"end":{"block":"a","word":2}}',
+    '{"type":"action","name":"delete","id":1}', '{"type":"position","block":"../x","word":0}',
+    '{"type":"position","block":"a","word":-1}', '{"type":"pages","page":1}', '{"type":"select","id":1,"start":{"block":"a","word":1.5},"end":{"block":"a","word":2}}',
     `{"type":"ready","x":"${'x'.repeat(3000)}"}`,
   ])('refuses %.60s', (data) => expect(parseMessage(data)).toBeNull());
 

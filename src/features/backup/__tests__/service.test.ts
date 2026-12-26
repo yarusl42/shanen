@@ -240,7 +240,7 @@ it('brings an older backup up to date', async () => {
   const path = join(archive, 'db/learning.db');
   const old = new Database(path);
   old.exec('DROP TABLE vocabulary_source; DROP TABLE transcript_annotation; DROP TABLE transcript_segment; DROP TABLE media;');
-  old.prepare('DELETE FROM __drizzle_migrations WHERE created_at = ?').run(TIMES[9]);
+  old.prepare('DELETE FROM __drizzle_migrations WHERE created_at >= ?').run(TIMES[9]);
   old.close();
   const adapted = adapt(archive, manifest, { counts: { ...manifest.counts, media: 0 } });
   expect(await context.service.prepareRestore(archive, adapted, ...run())).toBe(true);

@@ -8,6 +8,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 import { Flashcard } from './flashcard';
+import { ModeIcon } from './mode-icon';
 import { getMode } from './modes';
 import { Recognition } from './recognition';
 import type { SessionView } from './repository';
@@ -143,7 +144,10 @@ function Summary({ view: { session, summary } }: { view: SessionView }) {
       <ThemedText style={styles.bold}>
         {session.status === 'finished' ? 'Session complete' : 'Session ended early'}
       </ThemedText>
-      <ThemedText themeColor="textSecondary">{getMode(session.mode).label}</ThemedText>
+      <View style={styles.mode}>
+        <ModeIcon mode={getMode(session.mode).id} color="textSecondary" />
+        <ThemedText themeColor="textSecondary">{getMode(session.mode).label}</ThemedText>
+      </View>
       {rows.map(([label, value]) => (
         <View key={label} accessible style={styles.row}>
           <ThemedText style={styles.label}>{label}</ThemedText>
@@ -168,6 +172,11 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     gap: Spacing.three,
+  },
+  mode: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
   },
   label: {
     flex: 1,

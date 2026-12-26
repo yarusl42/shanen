@@ -2,8 +2,8 @@ import type { Block } from './model';
 import type { BlockOutline, Mark } from './repository';
 import { hasHebrew, isVocalized, sentenceAround, tokenize, type Token } from './tokens';
 
-/** A piece of a block for the page: text, the number of its word if any, and its style. */
-export type Piece = { t: string; w?: number; b?: 1; i?: 1 };
+/** A piece of a block for the page: text, the number of its word if any, its style, and whether it is saved. */
+export type Piece = { t: string; w?: number; b?: 1; i?: 1; s?: 1 };
 
 export type PageBlock = {
   id: string;
@@ -14,8 +14,6 @@ export type PageBlock = {
   pieces: Piece[];
   /** A picture as a data URI. */
   image?: string;
-  /** When it is said, such as `1:05`. */
-  time?: string;
 };
 
 /** Blocks that are loaded and removed together. */
@@ -55,7 +53,7 @@ export function marksByBlock(marks: Mark[]): Map<string, Map<number, Mark>> {
 const NO_MARKS: Map<number, Mark> = new Map();
 
 /** Splits a block into words and what is between them, with added niqqud and styles. */
-export function toPageBlock(block: Block, marks = NO_MARKS, image?: string, time?: string): PageBlock {
+export function toPageBlock(block: Block, marks = NO_MARKS, image?: string, saved: number[] = []): PageBlock {
   const { text, styles } = block;
   const pieces: Piece[] = [];
   const styleAt = (position: number) => {
@@ -64,24 +62,26 @@ export function toPageBlock(block: Block, marks = NO_MARKS, image?: string, time
     return { ...(has('bold') && { b: 1 as const }), ...(has('italic') && { i: 1 as const }) };
   };
   const edges = [...new Set(styles.flatMap(({ start, end }) => [start, end]))].sort((a, b) => a - b);
+  const isSaved = new Set(saved);
+  const wordOf = (word: number) => ({ w: word, ...(isSaved.has(word) && { s: 1 as const }) });
   const add = (start: number, end: number, word?: number) => {
     const cuts = [start, ...edges.filter((edge) => edge > start && edge < end), end];
     for (let index = 0; index + 1 < cuts.length; index++) {
       const t = text.slice(cuts[index], cuts[index + 1]);
-      if (t) pieces.push({ t, ...(word !== undefined && { w: word }), ...styleAt(cuts[index]) });
+      if (t) pieces.push({ t, ...(word !== undefined && wordOf(word)), ...styleAt(cuts[index]) });
     }
   };
   let position = 0;
   for (const token of tokenize(text)) {
     add(position, token.start);
     const mark = markFor(token, marks);
-    if (mark) pieces.push({ t: mark.value, w: token.index, ...styleAt(token.start) });
+    if (mark) pieces.push({ t: mark.value, ...wordOf(token.index), ...styleAt(token.start) });
     else add(token.start, token.end, token.index);
     position = token.end;
   }
   add(position, text.length);
   const { id, kind, level, marker, direction } = block;
-  return { id, kind, level, marker, dir: direction, pieces, ...(image && { image }), ...(time && { time }) };
+  return { id, kind, level, marker, dir: direction, pieces, ...(image && { image }) };
 }
 
 /** A place in the text: the word with this number in this block. */

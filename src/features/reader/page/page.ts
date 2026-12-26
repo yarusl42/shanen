@@ -1,3 +1,5 @@
+import { PAGINATION } from './pagination';
+
 /**
  * The page inside the WebView. It is fixed: text arrives as data through messages and is only ever
  * set as text, never as HTML, so nothing in an imported file can run or load anything. All
@@ -6,33 +8,37 @@
  */
 const STYLE = String.raw`
 :root { --size: 20px; --text: #000; --background: #fff; --secondary: #666; --accent: #06c;
-  --highlight: #cde; --panel: #eee; }
-html { background: var(--background); overflow-x: clip; }
-body { margin: 0; padding: 0 24px; color: var(--text); font: var(--size)/1.7 sans-serif;
+  --highlight: #cde; --panel: #eee; --saved: #a50; }
+html, body { height: 100%; overflow: hidden; touch-action: none; }
+html { background: var(--background); }
+body { margin: 0; color: var(--text); font: var(--size)/1.7 sans-serif;
   overflow-wrap: anywhere; user-select: none; -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: none; }
-#content { position: relative; isolation: isolate; padding-bottom: 50vh; }
+#content, #measure { position: absolute; top: 0; left: 24px; right: 24px; }
+#content { isolation: isolate; }
+#measure { visibility: hidden; }
+#view { position: fixed; inset: 0; overflow: hidden; }
+#cover { position: fixed; bottom: 0; left: 0; right: 0; background: var(--background); }
+/* Its height is the same wherever it stands. */
+.chunk { display: flow-root; }
+.saved { color: var(--saved); }
 .k { margin: 0 0 0.8em; white-space: pre-line; text-align: start; }
 .heading { font-weight: bold; line-height: 1.4; margin-top: 1.2em; }
 .l1 { font-size: 1.5em; } .l2 { font-size: 1.3em; } .l3 { font-size: 1.15em; }
 .list-item { margin-inline-start: 1.6em; }
 .marker { display: inline-block; min-width: 1.6em; margin-inline-start: -1.6em; color: var(--secondary); }
-.time { display: block; width: fit-content; min-height: 32px; margin: 0; padding: 4px 12px 0 0; border: 0;
-  background: none; color: var(--accent); font: 14px/28px sans-serif; direction: ltr; }
-.current { box-shadow: -4px 0 0 var(--background), -8px 0 0 var(--accent); }
-.current[dir=rtl] { box-shadow: 4px 0 0 var(--background), 8px 0 0 var(--accent); }
 .quote { margin-inline: 1.2em; }
 .notice { color: var(--secondary); font-size: 0.85em; text-align: center; }
 .image { text-align: center; }
-.image img { max-width: 100%; max-height: 80vh; }
+.image img { max-width: 100%; max-height: 80vh; vertical-align: top; }
 .b { font-weight: bold; } .i { font-style: italic; }
 .mark { position: absolute; z-index: -1; background: var(--highlight); border-radius: 3px; }
-.handle { position: absolute; width: 48px; height: 48px; touch-action: none; }
+.handle { position: fixed; width: 48px; height: 48px; touch-action: none; }
 .handle::after { content: ''; position: absolute; top: 0; width: 22px; height: 22px;
   background: var(--accent); }
 .handle.left::after { right: 8px; border-radius: 50% 0 50% 50%; }
 .handle.right::after { left: 8px; border-radius: 0 50% 50% 50%; }
-#toolbar { position: absolute; display: flex; background: var(--panel); border-radius: 12px;
+#toolbar { position: fixed; display: flex; background: var(--panel); border-radius: 12px;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); z-index: 2; }
 #toolbar button { width: 48px; height: 48px; padding: 12px; border: 0; background: none;
   color: var(--text); font: 22px/24px sans-serif; border-radius: 12px; }
@@ -48,19 +54,35 @@ body { margin: 0; padding: 0 24px; color: var(--text); font: var(--size)/1.7 san
 const SCRIPT = String.raw`
 (function () {
   'use strict';
+  ${PAGINATION}
+  var pagination = createPagination();
   var content = document.getElementById('content');
   var toolbar = document.getElementById('toolbar');
+  var measurer = document.getElementById('measure');
+  var cover = document.getElementById('cover');
   var root = document.documentElement;
+  /** Pieces of the text. Each has its element while it is on or near the page. */
   var chunks = [];
+  var measured = [];
+  /** Where each page begins, as far as it is known. */
+  var pages = [];
+  var complete = false;
   var size = 20;
+  var width = 0;
+  var height = 0;
+  var rtl = false;
   var overlayOpen = false;
-  var touched = false;
-  var anchor = null;
+  /** Where the user reads: the first word of the page when it was turned to. Survives new sizes. */
+  var place = null;
+  /** The page on screen: where it begins, and what fits on it. */
+  var at = null;
+  var page = null;
+  /** What to show as soon as its chunks are here. */
+  var wanted = null;
   var selection = null;
   var selectionId = 0;
   var marks = [];
   var drag = null;
-  var current = null;
   var HEBREW = /[\u0590-\u05FF\uFB1D-\uFB4F]/;
 
   function post(message) { window.ReactNativeWebView.postMessage(JSON.stringify(message)); }
@@ -81,12 +103,6 @@ const SCRIPT = String.raw`
       block.setAttribute('role', 'heading');
       block.setAttribute('aria-level', data.level || 2);
     }
-    if (data.id === current) block.classList.add('current');
-    if (data.time) {
-      var time = element('button', 'time', block);
-      time.textContent = data.time;
-      time.setAttribute('aria-label', 'Play from ' + data.time);
-    }
     if (data.marker) element('span', 'marker', block).textContent = data.marker;
     if (data.image && /^data:image\/(jpeg|png|gif|webp);base64,[A-Za-z0-9+\/=]+$/.test(data.image)) {
       var image = element('img', '', block);
@@ -99,7 +115,7 @@ const SCRIPT = String.raw`
       var parent = block;
       if (piece.w !== undefined) {
         if (!word || word.dataset.w !== String(piece.w)) {
-          word = element('span', 'w', block);
+          word = element('span', piece.s ? 'w saved' : 'w', block);
           word.dataset.w = piece.w;
         }
         parent = word;
@@ -112,95 +128,238 @@ const SCRIPT = String.raw`
     return block;
   }
 
-  /** A guess, corrected once the text is there. The browser keeps the visible text in place. */
-  function estimate(chunk) {
-    var perLine = Math.max(8, content.clientWidth / (size * 0.52));
-    return Math.max(20, Math.ceil(chunk.length / perLine) * size * 1.95);
-  }
+  // Chunks -----------------------------------------------------------------------------------
 
-  function fill(index, blocks) {
+  function request(index, display) {
     var chunk = chunks[index];
-    if (!chunk || chunk.loaded) return;
-    chunk.loaded = true;
-    chunk.requested = false;
-    chunk.node.style.height = '';
-    blocks.forEach(function (block) { chunk.node.appendChild(buildBlock(block)); });
-    if (!touched && anchor) restore(anchor);
-    // A text that fits on the screen is never scrolled, but it has been read.
-    else if (!touched) reportPosition();
-    drawSelection();
-  }
-
-  function empty(chunk) {
-    if (!chunk.loaded || holdsSelection(chunk)) return;
-    chunk.node.style.height = chunk.node.offsetHeight + 'px';
-    chunk.node.textContent = '';
-    chunk.loaded = false;
-  }
-
-  function request(index) {
-    var chunk = chunks[index];
-    if (!chunk || chunk.loaded || chunk.requested) return;
+    if (!chunk) return;
+    if (display) chunk.display = true;
+    if (chunk.node || chunk.requested) return;
     chunk.requested = true;
     post({ type: 'need', index: index });
   }
 
-  var observer = new IntersectionObserver(function (entries) {
-    entries.forEach(function (entry) {
-      var index = Number(entry.target.dataset.index);
-      if (entry.isIntersecting) request(index);
-      else empty(chunks[index]);
+  function fill(index, blocks) {
+    var chunk = chunks[index];
+    if (!chunk || chunk.node) return;
+    chunk.requested = false;
+    var node = element('div', 'chunk');
+    blocks.forEach(function (block) { node.appendChild(buildBlock(block)); });
+    var mounted = chunk.display;
+    if (mounted) mount(index, node);
+    else measurer.appendChild(node);
+    var images = node.querySelectorAll('img');
+    chunk.images = images.length > 0;
+    function done() {
+      if (chunks[index] !== chunk) return node.remove();
+      // Taken off the page while its pictures were decoded.
+      if (mounted && chunk.node !== node) return count();
+      measure(index, node);
+      arrange();
+      if (mounted) chunk.ready = true;
+      else {
+        node.remove();
+        // Asked for while it was only being measured.
+        if (chunk.display) request(index, true);
+      }
+      count();
+      showWanted();
+      drawSelection();
+    }
+    if (images.length === 0) return done();
+    // Their size is only known when they are decoded.
+    Promise.all(Array.prototype.map.call(images, function (image) {
+      return image.decode().catch(function () {});
+    })).then(done);
+  }
+
+  function mount(index, node) {
+    var after = null;
+    for (var c = index + 1; c < chunks.length && !after; c++) after = chunks[c].node;
+    chunks[index].node = node;
+    chunks[index].ready = false;
+    content.insertBefore(node, after);
+    arrange(); // It may stand above the page on screen.
+  }
+
+  var lineHeights = {};
+  function lineHeight(block) {
+    var known = lineHeights[block.className];
+    if (!known) known = lineHeights[block.className] = parseFloat(getComputedStyle(block).lineHeight);
+    return known;
+  }
+
+  /** The lines of a block are equally high, so counting them is enough. */
+  function measure(index, node) {
+    var base = node.getBoundingClientRect();
+    var lines = [];
+    Array.prototype.forEach.call(node.children, function (block, b) {
+      var rect = block.getBoundingClientRect();
+      if (rect.height < 1) return;
+      var picture = block.querySelector('img') !== null;
+      var number = picture ? 1 : Math.max(1, Math.round(rect.height / lineHeight(block)));
+      var each = rect.height / number;
+      for (var n = 0; n < number; n++) {
+        lines.push({ top: rect.top - base.top + n * each, bottom: rect.top - base.top + (n + 1) * each,
+          block: b, heading: block.classList.contains('heading') });
+      }
     });
-  }, { rootMargin: '300% 0px' });
+    measured[index] = { height: base.height, lines: lines };
+  }
+
+  /** Measures all text, one chunk after the other, to know how many pages there are. */
+  function count() {
+    if (complete || !at) return;
+    complete = pagination.extend(measured, pages, height);
+    if (complete) return reportPages();
+    for (var c = 0; c < chunks.length; c++) {
+      if (measured[c]) continue;
+      if (!chunks[c].requested) setTimeout(request, 0, c, false);
+      return;
+    }
+  }
 
   function open(message) {
     size = message.size;
+    rtl = message.rtl;
     applyColors(message.colors);
     root.style.setProperty('--size', size + 'px');
-    observer.disconnect();
     selection = null;
-    chunks.forEach(function (chunk) { chunk.node.remove(); });
-    chunks = message.chunks.map(function (length, index) {
-      var node = element('div', 'chunk', content);
-      node.dataset.index = index;
-      return { length: length, node: node, loaded: false, requested: false };
-    });
-    chunks.forEach(function (chunk) { chunk.node.style.height = estimate(chunk) + 'px'; });
-    touched = false;
-    anchor = message.anchor;
-    if (anchor && chunks[anchor.chunk]) {
-      window.scrollTo(0, chunks[anchor.chunk].node.offsetTop);
-    }
-    chunks.forEach(function (chunk) { observer.observe(chunk.node); });
+    chunks.forEach(function (chunk) { if (chunk.node) chunk.node.remove(); });
+    chunks = [];
+    for (var c = 0; c < message.chunks; c++) chunks.push({ node: null, ready: false, requested: false, display: false, images: false });
+    measured = chunks.map(function () { return null; });
+    lineHeights = {};
+    pages = [];
+    complete = false;
+    at = null;
+    page = null;
+    width = window.innerWidth;
+    height = window.innerHeight;
+    place = message.anchor;
+    show(place ? { word: place } : { place: { c: 0, l: 0 } });
   }
 
   function applyColors(colors) {
     Object.keys(colors).forEach(function (name) { root.style.setProperty('--' + name, colors[name]); });
   }
 
-  // What is being said -----------------------------------------------------------------------
+  // Pages ------------------------------------------------------------------------------------
 
-  var lastTouch = 0;
-  document.addEventListener('touchstart', function () { lastTouch = Date.now(); }, { passive: true });
-
-  function setCurrent(message) {
-    var old = current && findBlock(current);
-    if (old) old.classList.remove('current');
-    current = message.block;
-    var block = current && findBlock(current);
-    if (block) block.classList.add('current');
-    // Not while the user is looking at something else.
-    if (!message.scroll || !current || selection || Date.now() - lastTouch < 5000) return;
-    var target = block || (chunks[message.chunk] && chunks[message.chunk].node);
-    if (!target) return;
-    var rect = target.getBoundingClientRect();
-    if (rect.top < 0 || rect.bottom > window.innerHeight * 0.85) {
-      touched = true;
-      window.scrollBy({ top: rect.top - window.innerHeight * 0.2, behavior: block ? 'smooth' : 'auto' });
-    }
+  function show(next) {
+    wanted = next;
+    showWanted();
   }
 
-  // Reading position -------------------------------------------------------------------------
+  /** Whether a chunk is on the page and measured. Asks for it if not. */
+  function has(index) {
+    if (chunks[index].node && chunks[index].ready && measured[index]) return true;
+    request(index, true);
+    return false;
+  }
+
+  function resolve(next) {
+    if (next.word) {
+      if (!has(next.word.chunk)) return undefined;
+      return lineOf(next.word);
+    }
+    if (next.before) {
+      var found = pagination.fillBack(measured, next.before, height);
+      if (found !== undefined) return found;
+      for (var c = next.before.c; c >= 0; c--) if (!measured[c]) { request(c, true); break; }
+      return undefined;
+    }
+    return next.place;
+  }
+
+  function showWanted() {
+    if (!wanted || chunks.length === 0 || height < 1) return;
+    var start = resolve(wanted);
+    if (start === undefined) return;
+    if (start === null) { wanted = null; return; }
+    // A chunk can be without any lines.
+    while (measured[start.c] && !measured[start.c].lines[start.l]) {
+      if (start.c + 1 >= chunks.length) { wanted = null; return; }
+      start = { c: start.c + 1, l: 0 };
+    }
+    var next = pagination.fill(measured, start, height);
+    if (!next) {
+      for (var c = start.c; c < chunks.length; c++) if (!measured[c]) { request(c, true); return; }
+      return;
+    }
+    var here = true;
+    for (var m = start.c; m <= next.last.c; m++) here = has(m) && here;
+    if (!here) return;
+
+    var turned = wanted;
+    wanted = null;
+    at = start;
+    page = next;
+    for (var i = 0; i < chunks.length; i++) {
+      if (i >= at.c - 1 && i <= page.last.c + 1) request(i, true);
+      else {
+        chunks[i].display = false;
+        if (chunks[i].node && !holdsSelection(chunks[i])) {
+          chunks[i].node.remove();
+          chunks[i].node = null;
+        }
+      }
+    }
+    arrange();
+    if (!turned.word) place = firstWord();
+    if (turned.from) slide(turned.from);
+    drawSelection();
+    if (place) post({ type: 'position', block: place.block, word: place.word, end: page.next === null });
+    reportPages();
+    count();
+  }
+
+  var offset = 0;
+  /** Puts the first line of the page at the top, and hides the line that does not fit. */
+  function arrange() {
+    if (!at || !chunks[at.c].node) return;
+    offset = -(chunks[at.c].node.offsetTop + measured[at.c].lines[at.l].top);
+    // More exact than offsetTop, which is rounded.
+    content.style.transform = 'translateY(' + offset + 'px)';
+    offset -= chunks[at.c].node.getBoundingClientRect().top + measured[at.c].lines[at.l].top;
+    content.style.transform = 'translateY(' + offset + 'px)';
+    cover.style.height = Math.max(0, height - page.bottom) + 'px';
+  }
+
+  function slide(from) {
+    content.parentNode.animate([
+      { transform: 'translateX(' + from * 60 + 'px)', opacity: 0 },
+      { transform: 'none', opacity: 1 },
+    ], { duration: 140, easing: 'ease-out' });
+  }
+
+  function reportPages() {
+    if (!at) return;
+    var known = complete || (pages.length > 0 && pagination.isBefore(at, pages[pages.length - 1]));
+    post({ type: 'pages', page: known ? pagination.pageOf(pages, at) + 1 : 0, pages: complete ? pages.length : 0 });
+  }
+
+  function turn(forward, selecting) {
+    if (!at) return;
+    if (!selecting) clearSelection();
+    var known = complete || (pages.length > 0 && pagination.isBefore(at, pages[pages.length - 1]));
+    var index = known ? pagination.pageOf(pages, at) : 0;
+    var from = forward === rtl ? -1 : 1;
+    if (forward) {
+      var next = (known && pages[index + 1]) || page.next;
+      if (next && page.next) show({ place: next, from: from });
+      return;
+    }
+    if (!known) return show({ before: at, from: from });
+    var before = pagination.isBefore(pages[index], at) ? pages[index] : pages[index - 1];
+    if (before) show({ place: before, from: from });
+  }
+
+  function goTo(number) {
+    if (!complete || !pages[number - 1]) return;
+    clearSelection();
+    show({ place: pages[number - 1] });
+  }
 
   function findBlock(id) { return content.querySelector('.k[data-id="' + CSS.escape(id) + '"]'); }
   function findWord(place) {
@@ -208,65 +367,65 @@ const SCRIPT = String.raw`
     return block && block.querySelector('.w[data-w="' + Number(place.word) + '"]');
   }
 
-  function firstVisible() {
-    for (var c = 0; c < chunks.length; c++) {
-      if (!chunks[c].loaded || chunks[c].node.getBoundingClientRect().bottom <= 1) continue;
-      var blocks = chunks[c].node.children;
-      for (var b = 0; b < blocks.length; b++) {
-        if (blocks[b].getBoundingClientRect().bottom <= 1) continue;
-        var words = blocks[b].querySelectorAll('.w');
-        var low = 0;
-        var high = words.length;
-        while (low < high) {
-          var middle = (low + high) >> 1;
-          if (words[middle].getBoundingClientRect().bottom > 1) high = middle;
-          else low = middle + 1;
-        }
-        var found = words[low] || blocks[b];
-        return { block: blocks[b].dataset.id, word: words[low] ? low : 0,
-          offset: found.getBoundingClientRect().top };
-      }
-      return null;
+  function firstWord() {
+    var node = chunks[at.c].node;
+    var line = measured[at.c].lines[at.l];
+    var block = node.children[line.block];
+    var words = block.querySelectorAll('.w');
+    var top = node.getBoundingClientRect().top + line.top;
+    var low = 0;
+    var high = words.length;
+    while (low < high) {
+      var middle = (low + high) >> 1;
+      var rects = words[middle].getClientRects();
+      // A long word may begin on the line before.
+      if (rects.length > 0 && (rects[0].top + rects[0].bottom) / 2 >= top) high = middle;
+      else low = middle + 1;
     }
-    return null;
+    var word = words[low] || words[words.length - 1];
+    return { chunk: at.c, block: block.dataset.id, word: word ? Number(word.dataset.w) : 0 };
   }
 
-  function restore(place) {
-    var target = findWord(place) || findBlock(place.block);
-    if (!target) return;
-    window.scrollBy(0, target.getBoundingClientRect().top - place.offset);
-  }
-
-  function reportPosition() {
-    var place = firstVisible();
-    if (!place) return;
-    if (touched) anchor = null;
-    post({ type: 'position', block: place.block, word: place.word, offset: place.offset,
-      end: window.scrollY + window.innerHeight >= root.scrollHeight - window.innerHeight / 2 });
-  }
-
-  function keepingPlace(change) {
-    // The same place for several changes in a row, or it would drift by a little every time.
-    var place = (!touched && anchor) || firstVisible();
-    anchor = place;
-    touched = false;
-    change();
-    if (place) {
-      restore(place);
-      // The text above is still being measured, so the place is checked again afterwards.
-      requestAnimationFrame(function () { restore(place); drawSelection(); reportPosition(); });
+  function lineOf(place) {
+    var node = chunks[place.chunk].node;
+    var lines = measured[place.chunk].lines;
+    var block = findBlock(place.block);
+    var index = block ? Array.prototype.indexOf.call(node.children, block) : 0;
+    var rects = (findWord(place) || block || node).getClientRects();
+    var y = rects.length > 0 ? (rects[0].top + rects[0].bottom) / 2 - node.getBoundingClientRect().top : 0;
+    var found = 0;
+    for (var l = 0; l < lines.length; l++) {
+      if (lines[l].block < index) found = l + 1;
+      else if (lines[l].block === index && findWord(place) && lines[l].bottom <= y) found = l + 1;
     }
+    return { c: place.chunk, l: Math.max(0, Math.min(lines.length - 1, found)) };
+  }
+
+  /** After a change of the size of the text or the window. The reading place stays. */
+  function layOut(all) {
+    if (chunks.length === 0) return;
+    if (all) lineHeights = {};
+    chunks.forEach(function (chunk, index) {
+      if (!all && !chunk.images) return;
+      measured[index] = null;
+      if (chunk.node && chunk.ready) measure(index, chunk.node);
+    });
+    recount();
+  }
+
+  function recount() {
+    pages = [];
+    complete = false;
+    if (place) show({ word: place });
+    else if (at) show({ place: at });
+    else showWanted();
   }
 
   function setSize(next) {
     if (next === size) return;
-    keepingPlace(function () {
-      size = next;
-      root.style.setProperty('--size', size + 'px');
-      chunks.forEach(function (chunk) {
-        if (!chunk.loaded) chunk.node.style.height = estimate(chunk) + 'px';
-      });
-    });
+    size = next;
+    root.style.setProperty('--size', size + 'px');
+    layOut(true);
   }
 
   // Selection --------------------------------------------------------------------------------
@@ -314,6 +473,9 @@ const SCRIPT = String.raw`
     post({ type: 'deselect' });
   }
 
+  /** The words that are visible are above this. */
+  function pageBottom() { return page ? Math.min(height, page.bottom) : height; }
+
   function lineRects() {
     var words = ends();
     if (!words) return [];
@@ -334,7 +496,7 @@ const SCRIPT = String.raw`
   }
 
   var handles = ['start', 'end'].map(function (role) {
-    var handle = element('div', 'handle', content);
+    var handle = element('div', 'handle', document.body);
     handle.hidden = true;
     handle.setAttribute('aria-hidden', 'true');
     handle.addEventListener('pointerdown', function (event) { beginDrag(event, handle, role); });
@@ -368,50 +530,53 @@ const SCRIPT = String.raw`
     [edge(words.start, true), edge(words.end, false)].forEach(function (place, index) {
       var handle = handles[index];
       // While dragging, the ends may have changed places; the finger keeps its handle.
-      handle.hidden = false;
+      // An end can be on another page.
+      handle.hidden = !(drag && drag.handle === handle) && (place.bottom < 1 || place.bottom > pageBottom() + 1);
       handle.className = 'handle ' + (place.left ? 'left' : 'right');
-      handle.style.left = place.x - origin.left - (place.left ? 40 : 8) + 'px';
-      handle.style.top = place.bottom - origin.top + 'px';
+      handle.style.left = place.x - (place.left ? 40 : 8) + 'px';
+      handle.style.top = place.bottom + 'px';
     });
     if (!toolbar.hidden) placeToolbar();
   }
 
   function placeToolbar() {
-    var rects = lineRects();
-    if (rects.length === 0 || toolbar.hidden) return;
+    if (toolbar.hidden) return;
+    var rects = lineRects().filter(function (rect) { return rect.bottom > 0 && rect.top < pageBottom(); });
+    if (rects.length === 0) return;
     var top = Math.min.apply(null, rects.map(function (rect) { return rect.top; }));
     var bottom = Math.max.apply(null, rects.map(function (rect) { return rect.bottom; }));
     var center = (rects[0].left + rects[0].right) / 2;
-    var width = toolbar.offsetWidth;
-    var height = toolbar.offsetHeight;
-    var origin = content.getBoundingClientRect();
-    var x = Math.max(8, Math.min(window.innerWidth - width - 8, center - width / 2));
-    var y = top - height - 8;
+    var wide = toolbar.offsetWidth;
+    var tall = toolbar.offsetHeight;
+    var x = Math.max(8, Math.min(window.innerWidth - wide - 8, center - wide / 2));
+    var y = top - tall - 8;
     if (y < 4) y = bottom + 32;
-    if (y > window.innerHeight - height - 4) y = Math.max(4, Math.min(window.innerHeight - height - 4, (window.innerHeight - height) / 2));
-    toolbar.style.left = x - origin.left + 'px';
-    toolbar.style.top = y - origin.top + 'px';
+    if (y > window.innerHeight - tall - 4) y = Math.max(4, (window.innerHeight - tall) / 2);
+    toolbar.style.left = x + 'px';
+    toolbar.style.top = y + 'px';
   }
 
   function beginDrag(event, handle, role) {
     var words = ends();
     if (!words) return;
     event.preventDefault();
-    touched = true;
     handle.setPointerCapture(event.pointerId);
     var own = edge(role === 'start' ? words.start : words.end, role === 'start');
     drag = { handle: handle, fixed: role === 'start' ? selection.end : selection.start,
       dx: own.x + (own.left ? 4 : -4) - event.clientX, dy: (own.top + own.bottom) / 2 - event.clientY,
-      x: event.clientX, y: event.clientY, timer: setInterval(scrollWhileDragging, 16) };
+      x: event.clientX, y: event.clientY, edge: 0, timer: setInterval(turnWhileDragging, 50) };
     toolbar.hidden = true;
   }
 
-  function scrollWhileDragging() {
+  /** Holding a handle at the top or bottom for a moment turns the page, to select across pages. */
+  function turnWhileDragging() {
     if (!drag) return;
-    var y = drag.y + drag.dy;
-    var step = y < 30 ? -6 : drag.y > window.innerHeight - 40 ? 6 : 0;
-    if (step === 0) return;
-    window.scrollBy(0, step);
+    var up = drag.y + drag.dy < 4;
+    var down = drag.y > height - 12;
+    if (!up && !down) { drag.edge = 0; return; }
+    if (++drag.edge < 14) return;
+    drag.edge = -6;
+    turn(down, true);
     moveDrag();
   }
 
@@ -430,7 +595,7 @@ const SCRIPT = String.raw`
 
   function wordNear(x, y) {
     x = Math.max(1, Math.min(window.innerWidth - 1, x));
-    y = Math.max(1, Math.min(window.innerHeight - 1, y));
+    y = Math.max(1, Math.min(pageBottom() - 1, y));
     var hits = document.elementsFromPoint(x, y);
     var block = null;
     for (var index = 0; index < hits.length; index++) {
@@ -459,12 +624,9 @@ const SCRIPT = String.raw`
     return best;
   }
 
-  // A click only follows a tap, never a scroll.
+  // A click only follows a tap, never a swipe.
   document.addEventListener('click', function (event) {
     if (toolbar.contains(event.target) || handles.indexOf(event.target) >= 0) return;
-    touched = true;
-    var time = event.target.closest && event.target.closest('.time');
-    if (time) return post({ type: 'time', block: time.closest('.k').dataset.id });
     if (overlayOpen) {
       overlayOpen = false;
       post({ type: 'dismiss' });
@@ -479,17 +641,30 @@ const SCRIPT = String.raw`
     announce();
   });
 
-  document.addEventListener('touchmove', function () {
-    touched = true;
-    if (!overlayOpen || drag) return;
-    overlayOpen = false;
-    post({ type: 'dismiss' });
+  var swipe = null;
+  document.addEventListener('touchstart', function (event) {
+    var own = toolbar.contains(event.target) || handles.indexOf(event.target) >= 0;
+    var touch = event.touches[0];
+    swipe = event.touches.length === 1 && !own ? { x: touch.clientX, y: touch.clientY } : null;
+  }, { passive: true });
+  document.addEventListener('touchend', function (event) {
+    if (!swipe || drag) return;
+    var touch = event.changedTouches[0];
+    var dx = touch.clientX - swipe.x;
+    var dy = touch.clientY - swipe.y;
+    swipe = null;
+    // The next page comes from the side where the text goes on.
+    if (Math.abs(dx) > 40 && Math.abs(dx) > 1.5 * Math.abs(dy)) turn(dx > 0 === rtl, false);
   }, { passive: true });
   document.addEventListener('contextmenu', function (event) { event.preventDefault(); });
 
   document.addEventListener('keydown', function (event) {
     var words = ends();
-    if (!words) return;
+    if (event.key === 'PageDown' || event.key === 'PageUp') return turn(event.key === 'PageDown', false);
+    if (!words) {
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') turn((event.key === 'ArrowLeft') === rtl, false);
+      return;
+    }
     if (event.key === 'Escape') return clearSelection();
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
@@ -498,20 +673,18 @@ const SCRIPT = String.raw`
     var next = all[all.indexOf(words.end) + (forward ? 1 : -1)];
     if (!next || (event.shiftKey && isBefore(next, words.start))) return;
     select(event.shiftKey ? words.start : next, next);
-    next.scrollIntoView({ block: 'nearest' });
+    var rect = next.getBoundingClientRect();
+    if (rect.bottom > pageBottom() + 1 || rect.top < -1) turn(rect.top > 0, true);
     announce();
   });
 
-  var idle;
-  window.addEventListener('scroll', function () {
-    clearTimeout(idle);
-    idle = setTimeout(function () {
-      if (!drag) placeToolbar();
-      if (touched) reportPosition();
-    }, 200);
-  }, { passive: true });
   window.addEventListener('resize', function () {
-    keepingPlace(function () {});
+    var wider = window.innerWidth !== width;
+    if (!wider && window.innerHeight === height) return;
+    width = window.innerWidth;
+    height = window.innerHeight;
+    // Behind another screen it can be without any size for a moment.
+    if (width > 0 && height > 0) layOut(wider);
   });
 
   // Toolbar ----------------------------------------------------------------------------------
@@ -538,12 +711,26 @@ const SCRIPT = String.raw`
   }
 
   function replaceBlocks(blocks) {
-    keepingPlace(function () {
-      blocks.forEach(function (data) {
-        var old = findBlock(data.id);
-        if (old) old.replaceWith(buildBlock(data));
+    var changed = {};
+    blocks.forEach(function (data) {
+      var old = findBlock(data.id);
+      if (!old) return;
+      var node = old.closest('.chunk');
+      old.replaceWith(buildBlock(data));
+      chunks.forEach(function (chunk, index) { if (chunk.node === node) changed[index] = node; });
+    });
+    Object.keys(changed).forEach(function (index) { measure(Number(index), changed[index]); });
+    recount();
+  }
+
+  /** Colors the words that are in the dictionary. The lines stay as they are. */
+  function setSaved(message) {
+    content.querySelectorAll('.k').forEach(function (block) {
+      var saved = message.words[block.dataset.id];
+      if (!saved) return;
+      block.querySelectorAll('.w').forEach(function (word) {
+        word.classList.toggle('saved', saved.indexOf(Number(word.dataset.w)) >= 0);
       });
-      drawSelection();
     });
   }
 
@@ -559,7 +746,9 @@ const SCRIPT = String.raw`
     else if (message.type === 'colors') applyColors(message.colors);
     else if (message.type === 'overlay') overlayOpen = message.open;
     else if (message.type === 'deselect') clearSelection();
-    else if (message.type === 'current') setCurrent(message);
+    else if (message.type === 'saved') setSaved(message);
+    else if (message.type === 'turn') turn(message.forward, false);
+    else if (message.type === 'goto') goTo(message.page);
   }
   // react-native-webview delivers messages to the document on Android and to the window on iOS.
   document.addEventListener('message', receive);
@@ -585,4 +774,4 @@ export const buildPage = (nonce: string) => `<!DOCTYPE html>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Reader</title><style>${STYLE}</style></head>
-<body><div id="content">${TOOLBAR}</div><script nonce="${nonce}">${SCRIPT}</script></body></html>`;
+<body><div id="view"><div id="measure" aria-hidden="true"></div><div id="content"></div></div><div id="cover"></div>${TOOLBAR}<script nonce="${nonce}">${SCRIPT}</script></body></html>`;

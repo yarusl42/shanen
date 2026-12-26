@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useRouter, type Href } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Alert, BackHandler, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
 import { Button } from '@/components/button';
@@ -13,16 +13,14 @@ import { MIGRATION_TIMES } from '@/db/client';
 import { useDatabaseControl } from '@/db/database-provider';
 import { useExamples } from '@/features/examples/example-provider';
 import { formatSize } from '@/features/media/labels';
-import { useMedia } from '@/features/media/media-provider';
 import { usePhonetics } from '@/features/phonetics/phonetics-provider';
 import { useReminders } from '@/features/reminders/reminder-provider';
 import { isModeOn } from '@/features/reminders/settings';
-import { useSpeech } from '@/features/speech/speech-provider';
 import { TRAINING_MODES } from '@/features/training/modes';
 import { useTranslation } from '@/features/translation/translation-provider';
 import { useTheme } from '@/hooks/use-theme';
 
-import { backupFiles, chooseFolder, makeShared, pickBackup, removeShared, type Target } from './files';
+import { backupFiles, chooseFolder, describeBackup, makeShared, pickBackup, removeShared, type Target } from './files';
 import { backupFileName, totalBytes, type BackupCounts, type Manifest } from './manifest';
 import { nativeArchive } from './native';
 import { createBackupService, explain } from './service';
@@ -50,11 +48,10 @@ const formatDate = (time: number) =>
   new Date(time).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 
 /** Saves everything in the app to a file, or replaces everything by such a file. */
-export function BackupScreen() {
+export function BackupScreen({ uri }: { uri?: string }) {
   const router = useRouter();
   const theme = useTheme();
   const { db, restored, reopen } = useDatabaseControl();
-  const { service: transcription } = useMedia();
   const [service] = useState(
     () =>
       nativeArchive &&
@@ -82,13 +79,6 @@ export function BackupScreen() {
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
-  /** False when something is running that writes to the same files. */
-  const isFree = () => {
-    if (!transcription.isRunning()) return true;
-    Alert.alert('A transcript is being made', 'Stop it or wait until it is done.');
-    return false;
-  };
-
   const begin = (label: string) => {
     const own = new AbortController();
     controller.current = own;
@@ -108,7 +98,7 @@ export function BackupScreen() {
 
   /** Writes a backup and then goes back to where the user was. */
   const backUp = async (choose: (name: string) => Promise<Target | null> | Target, before: Step) => {
-    if (!service || !isFree()) return;
+    if (!service) return;
     let target: Target | null = null;
     let done = false;
     try {
@@ -140,10 +130,10 @@ export function BackupScreen() {
     }
   };
 
-  const choose = async () => {
-    if (!service || !isFree()) return;
+  const choose = async (pick: () => Promise<{ uri: string; name: string } | null>) => {
+    if (!service) return;
     try {
-      const picked = await pickBackup();
+      const picked = await pick();
       if (picked === null) return;
       setStep({ name: 'busy', label: 'Reading the backup…', progress: 0, stopping: false });
       const manifest = await service.inspect(picked.uri);
@@ -154,8 +144,16 @@ export function BackupScreen() {
     }
   };
 
+  const begun = useEffectEvent(() => {
+    if (uri) void choose(() => describeBackup(uri));
+  });
+  useEffect(() => {
+    const timer = setTimeout(() => begun(), 0);
+    return () => clearTimeout(timer);
+  }, []);
+
   const restore = async (before: Extract<Step, { name: 'preview' }>) => {
-    if (!service || !isFree()) return;
+    if (!service) return;
     const { signal, onProgress } = begin('Copying and checking the backup…');
     try {
       const ready = await service.prepareRestore(before.uri, before.manifest, signal, onProgress);
@@ -214,17 +212,17 @@ export function BackupScreen() {
     <>
       <View style={styles.row}>
         <ThemedText style={styles.label}>
-          Include videos and recordings ({formatSize(plan.mediaBytes)})
+          Include the app’s copies of videos ({formatSize(plan.mediaBytes)})
         </ThemedText>
         <Switch
-          accessibilityLabel="Include videos and recordings"
+          accessibilityLabel="Include the app’s copies of videos"
           value={includeMedia}
           onValueChange={setIncludeMedia}
         />
       </View>
       {!includeMedia && (
         <ThemedText type="small" themeColor="textSecondary">
-          Their transcripts are saved, but after a restore they can no longer be played.
+          Their texts are saved, but after a restore these videos can no longer be opened.
         </ThemedText>
       )}
     </>
@@ -247,7 +245,7 @@ export function BackupScreen() {
           </View>
           {!manifest.includesMedia && manifest.counts.media > 0 && (
             <ThemedText style={[styles.warning, { backgroundColor: theme.warningBackground }]}>
-              The videos and recordings themselves are not in this backup, only their transcripts.
+              The videos themselves are not in this backup, only their texts.
             </ThemedText>
           )}
           {manifest.missing.length > 0 && (
@@ -283,8 +281,8 @@ export function BackupScreen() {
               {formatSize(plan.bytes + (includeMedia ? plan.mediaBytes : 0))}.
             </ThemedText>
             <ThemedText themeColor="textSecondary">
-              The file is not encrypted: whoever has it can read it. It does not contain your Google key or
-              the downloaded models.
+              The file is not encrypted: whoever has it can read it. It does not contain the downloaded
+              models.
             </ThemedText>
             {mediaSwitch}
             <Button label="Save to a folder" primary onPress={() => backUp(chooseFolder, { name: 'start' })} />
@@ -295,7 +293,7 @@ export function BackupScreen() {
             <ThemedText>
               Replaces everything in the app by a backup. You see what is in it before anything changes.
             </ThemedText>
-            <Button label="Choose a backup" onPress={choose} />
+            <Button label="Choose a backup" onPress={() => choose(pickBackup)} />
           </>
         )}
       </ScrollView>
@@ -316,8 +314,6 @@ function AfterRestore({ successful }: { successful: boolean }) {
   const { state: translation } = useTranslation();
   const { state: phonetics } = usePhonetics();
   const { state: examples } = useExamples();
-  const { modelState: transcripts } = useMedia();
-  const { shown } = useSpeech();
   const { supported, settings, permission } = useReminders();
 
   if (!successful) {
@@ -332,8 +328,6 @@ function AfterRestore({ successful }: { successful: boolean }) {
     { label: 'Download offline translation', to: '/translation', needed: translation.model === 'missing' },
     { label: 'Download niqqud and pronunciation', to: '/phonetics', needed: phonetics.model === 'missing' },
     { label: 'Download example sentences', to: '/examples', needed: examples.model === 'missing' },
-    { label: 'Download transcripts', to: '/transcription', needed: transcripts.model === 'missing' },
-    { label: 'Enter your Google key', to: '/speech', needed: shown.hasKey() === false },
     {
       label: 'Allow notifications',
       to: '/reminders',

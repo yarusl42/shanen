@@ -15,6 +15,7 @@ import { PhoneticsError } from '@/features/phonetics/service';
 import { createVocabularyRepository } from '@/features/vocabulary/repository';
 import { normalizeText } from '@/features/vocabulary/text';
 import { useTheme } from '@/hooks/use-theme';
+import { appSupport } from '@/lib/app-support';
 
 import type { Block } from './model';
 import { createMarks } from './niqqud';
@@ -33,6 +34,7 @@ import {
   type Selection,
 } from './render';
 import type { BlockOutline, Mark, ReadingPosition } from './repository';
+import { createSavedWords, type SavedWords } from './saved-words';
 import { languageOf, tokenize } from './tokens';
 import { TranslateDialog } from './translate-dialog';
 
@@ -50,13 +52,25 @@ export type TextSource = {
   savePosition(position: ReadingPosition): void;
   /** The picture of an image block as a data URI. */
   image?(asset: string): string | undefined;
-  /** Shown next to a block. Tapping it calls `onTime`. */
-  timeOf?(blockId: string): string | undefined;
   /** What surrounds a selection, when the block alone says too little. */
   contextOf?(parts: SelectedPart[]): string | null;
 };
 
-export type InteractiveTextHandle = { send: (message: ToPage) => void };
+export type InteractiveTextHandle = {
+  send: (message: ToPage) => void;
+  /** The block where the selection begins, or null without one. */
+  selectedBlock: () => string | null;
+};
+
+export type PageInfo = {
+  /** Both start at 1 and are 0 while they are not known. */
+  page: number;
+  pages: number;
+  /** From 0 to 1, by the text. */
+  progress: number;
+  /** The pages go on to the left. */
+  rtl: boolean;
+};
 
 type Dialog =
   | { name: 'translate'; text: string; language: 'hebrew' | 'english'; context: string }
@@ -74,7 +88,9 @@ type Props = {
   newEntryParams?: (parts: SelectedPart[]) => Record<string, string>;
   /** The text was touched while something was open over it. */
   onDismiss?: () => void;
-  onTime?: (blockId: string) => void;
+  onPage?: (info: PageInfo) => void;
+  /** The volume keys turn the pages. */
+  volumeKeys?: boolean;
 };
 
 /** Where every block is, and how much text comes before it. */
@@ -83,16 +99,18 @@ function indexOutline(outline: BlockOutline[]) {
   const chunkOf = new Map(chunks.flatMap(({ ids }, index) => ids.map((id) => [id, index] as const)));
   const places = new Map<string, { order: number; before: number }>();
   let total = 0;
-  outline.forEach(({ id, length }, order) => {
+  let rightToLeft = 0;
+  outline.forEach(({ id, length, direction }, order) => {
+    if (direction === 'rtl') rightToLeft += length;
     places.set(id, { order, before: total });
     total += length;
   });
-  return { outline, chunks, chunkOf, places, total };
+  return { outline, chunks, chunkOf, places, total, rtl: rightToLeft * 2 > total };
 }
 
 /**
  * Text in which every word can be selected: tap for one, drag for more, and four actions on the
- * selection. Blocks are read from the source when they are about to be shown.
+ * selection. Shown page by page; blocks are read from the source when they are about to be shown.
  */
 export function InteractiveText({
   ref,
@@ -102,7 +120,8 @@ export function InteractiveText({
   entryParams,
   newEntryParams,
   onDismiss,
-  onTime,
+  onPage,
+  volumeKeys = false,
 }: Props) {
   const router = useRouter();
   const theme = useTheme();
@@ -124,6 +143,10 @@ export function InteractiveText({
   const selected = useRef<{ id: number; parts: SelectedPart[] } | null>(null);
   const niqqudRun = useRef<AbortController | null>(null);
   const position = useRef<ReadingPosition | null>(null);
+  const pages = useRef({ page: 0, pages: 0 });
+  /** Which words are in the dictionary, and the blocks the page has been told about. */
+  const savedWords = useRef<SavedWords | null>(null);
+  const shownBlocks = useRef(new Set<string>());
 
   const colors = useMemo(
     (): PageColors => ({
@@ -133,6 +156,7 @@ export function InteractiveText({
       accent: theme.accent,
       highlight: theme.background === '#000000' ? '#1F4B7A' : '#BBD9F8',
       panel: theme.backgroundElement,
+      saved: theme.saved,
     }),
     [theme]
   );
@@ -141,7 +165,11 @@ export function InteractiveText({
     webView.current?.postMessage(JSON.stringify(message));
   }, []);
 
-  useImperativeHandle(ref, () => ({ send }), [send]);
+  useImperativeHandle(
+    ref,
+    () => ({ send, selectedBlock: () => selected.current?.parts[0].block.id ?? null }),
+    [send]
+  );
   useEffect(() => send({ type: 'colors', colors }), [send, colors]);
   useEffect(() => send({ type: 'size', size: fontSize }), [send, fontSize]);
   useEffect(() => () => niqqudRun.current?.abort(), []);
@@ -149,6 +177,8 @@ export function InteractiveText({
   const loadBlocks = useCallback(
     (ids: string[]) => {
       const marks = marksByBlock(source.marks(ids));
+      const findSaved = (savedWords.current ??= createSavedWords(vocabulary.allSides()));
+      ids.forEach((id) => shownBlocks.current.add(id));
       return source
         .blocks(ids)
         .map((block) =>
@@ -156,11 +186,11 @@ export function InteractiveText({
             block,
             marks.get(block.id),
             block.asset ? source.image?.(block.asset) : undefined,
-            source.timeOf?.(block.id)
+            findSaved(block.text)
           )
         );
     },
-    [source]
+    [source, vocabulary]
   );
 
   /** Tells the page what the icons should show for the current selection. */
@@ -185,7 +215,25 @@ export function InteractiveText({
   useFocusEffect(
     useCallback(() => {
       updateToolbar();
-    }, [updateToolbar])
+      if (shownBlocks.current.size === 0) return;
+      const findSaved = (savedWords.current = createSavedWords(vocabulary.allSides()));
+      const blocks = source.blocks([...shownBlocks.current]);
+      send({ type: 'saved', words: Object.fromEntries(blocks.map(({ id, text: own }) => [id, findSaved(own)])) });
+    }, [updateToolbar, vocabulary, source, send])
+  );
+
+  const covered = dialog !== null;
+  useFocusEffect(
+    useCallback(() => {
+      if (!volumeKeys || covered || !appSupport) return;
+      const support = appSupport;
+      const subscription = support.addListener('onVolumeKey', ({ up }) => send({ type: 'turn', forward: up }));
+      support.captureVolumeKeys(true);
+      return () => {
+        support.captureVolumeKeys(false);
+        subscription.remove();
+      };
+    }, [volumeKeys, covered, send])
   );
 
   useFocusEffect(
@@ -215,21 +263,24 @@ export function InteractiveText({
           chunk: text.chunkOf.get(block) ?? 0,
           block,
           word: known ? saved.token : 0,
-          offset: known ? saved.offset : 0,
         };
       }
     }
-    send({ type: 'open', chunks: text.chunks.map(({ length }) => length), anchor, size: fontSize, colors });
+    shownBlocks.current.clear();
+    send({ type: 'open', chunks: text.chunks.length, anchor, rtl: text.rtl, size: fontSize, colors });
   };
 
-  const savePosition = (block: string, word: number, offset: number, end: boolean) => {
+  const tellPage = () => onPage?.({ ...pages.current, progress: position.current?.progress ?? 0, rtl: text.rtl });
+
+  const savePosition = (block: string, word: number, end: boolean) => {
     const place = text.places.get(block);
     if (!place) return;
     const [content] = source.blocks([block]);
     const start = tokenize(content?.text ?? '')[word]?.start ?? 0;
     const progress = end ? 1 : Math.min(1, (place.before + start) / Math.max(1, text.total));
-    position.current = { blockId: block, section: content?.section ?? 1, token: word, offset, progress };
+    position.current = { blockId: block, section: content?.section ?? 1, token: word, offset: 0, progress };
     source.savePosition(position.current);
+    tellPage();
   };
 
   const select = (selectionId: number, selection: Selection) => {
@@ -346,7 +397,10 @@ export function InteractiveText({
         return;
       }
       case 'position':
-        return savePosition(message.block, message.word, message.offset, message.end);
+        return savePosition(message.block, message.word, message.end);
+      case 'pages':
+        pages.current = { page: message.page, pages: message.pages };
+        return tellPage();
       case 'select':
         return select(message.id, message);
       case 'deselect':
@@ -356,12 +410,9 @@ export function InteractiveText({
         return act(message.name, message.id);
       case 'dismiss':
         return onDismiss?.();
-      case 'time':
-        return onTime?.(message.block);
     }
   };
 
-  const covered = dialog !== null;
   return (
     <View style={[styles.screen, { backgroundColor: theme.background }]}>
       <View

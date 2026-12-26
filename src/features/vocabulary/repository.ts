@@ -226,6 +226,12 @@ export function createVocabularyRepository(
         .all();
     },
 
+    /** Both sides of every entry, for finding them in a text. */
+    allSides(): Pick<VocabularyEntry, 'hebrewNormalized' | 'englishNormalized'>[] {
+      const { hebrewNormalized, englishNormalized } = vocabulary;
+      return db.select({ hebrewNormalized, englishNormalized }).from(vocabulary).where(inDictionary).all();
+    },
+
     create(draft: VocabularyDraft, options: SaveOptions = {}) {
       return save(null, draft, options);
     },

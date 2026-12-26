@@ -237,7 +237,7 @@ export const readerDocument = sqliteTable(
       .notNull()
       .references(() => dictionary.id, { onDelete: 'cascade' }),
     title: text('title').notNull(),
-    format: text('format', { enum: ['txt', 'epub', 'pdf'] }).notNull(),
+    format: text('format', { enum: ['txt', 'md', 'epub', 'pdf'] }).notNull(),
     fileName: text('file_name').notNull(),
     /** What the import could not keep, for the user to read. */
     warnings: text('warnings', { mode: 'json' }).$type<string[]>().notNull(),
@@ -344,8 +344,8 @@ export const readerAnnotation = sqliteTable(
 );
 
 /**
- * A video or audio file imported to learn from. The app keeps its own copy in the media folder, named
- * after the id. Its transcript is made on the phone.
+ * A video or recording to learn from. It stays where it is. Its text is made of subtitles; earlier
+ * versions of the app also wrote texts themselves, and copied files into the media folder.
  */
 export const media = sqliteTable(
   'media',
@@ -358,8 +358,19 @@ export const media = sqliteTable(
     kind: text('kind', { enum: ['video', 'audio'] }).notNull(),
     /** As it was called where it came from. */
     fileName: text('file_name').notNull(),
+    /** 0 when it is not known, as for a link. */
     bytes: integer('bytes').notNull(),
+    /** 0 when it is not known. */
     durationMs: integer('duration_ms').notNull(),
+    /**
+     * Where it was imported from: a file of another app or a link. Its subtitles and thumbnail come
+     * from there. Null only for those from before version 0010, which have a copy in the app.
+     */
+    address: text('address'),
+    /** What opens for watching. The user may change it to anything; nothing else depends on it. */
+    origin: text('origin'),
+    /** The name of a picture in the folder of the video. */
+    thumbnail: text('thumbnail'),
     /** What is spoken, as chosen by the user. */
     language: text('language', { enum: ['he', 'en'] }).notNull(),
     /** `partial`: the transcript reaches up to `transcribedMs` and can be continued. */
@@ -367,8 +378,9 @@ export const media = sqliteTable(
     transcribedMs: integer('transcribed_ms').notNull(),
     /** What made the transcript. */
     model: text('model'),
-    /** Where the user stopped playing. */
+    /** Where the user stopped reading: the time of the segment, and the word in it. */
     positionMs: integer('position_ms').notNull(),
+    positionToken: integer('position_token').notNull().default(0),
     createdAt: integer('created_at').notNull(),
   },
   (table) => [index('media_dictionary_idx').on(table.dictionaryId)]
@@ -415,7 +427,7 @@ export const transcriptAnnotation = sqliteTable(
   ]
 );
 
-/** Where a word was heard. Playing it plays that part of the file; training does not use it. */
+/** Where a word was heard. Training does not use it. */
 export const vocabularySource = sqliteTable(
   'vocabulary_source',
   {

@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { ScrollView, SectionList, StyleSheet, Switch, View } from 'react-native';
 
 import { Button } from '@/components/button';
@@ -12,7 +12,7 @@ import type { PlannedImport } from '@/features/vocabulary/repository';
 import { useVocabulary } from '@/features/vocabulary/vocabulary-provider';
 import { useTheme } from '@/hooks/use-theme';
 
-import { pickDictionaryFile } from './files';
+import { pickDictionaryFile, readDictionaryFile } from './files';
 import { parseDictionaryFile, TransferError, type InvalidEntry } from './format';
 
 type Preview = {
@@ -30,8 +30,11 @@ type Step =
 const ofKind = (plan: PlannedImport[], kind: PlannedImport['kind']) =>
   plan.filter((item) => item.kind === kind);
 
-/** Imports a file into the active dictionary: choose, preview, confirm, summary. */
-export function ImportScreen() {
+/**
+ * Imports a file into the active dictionary: choose, preview, confirm, summary. `uri` is a file that
+ * was opened from another app, which only skips the choosing.
+ */
+export function ImportScreen({ uri }: { uri?: string }) {
   const router = useRouter();
   const { active } = useDictionaries();
   const { repository, setQuery } = useVocabulary();
@@ -40,10 +43,10 @@ export function ImportScreen() {
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
-  const choose = async () => {
+  const choose = async (read: () => Promise<string | null>) => {
     setBusy(true);
     try {
-      const text = await pickDictionaryFile();
+      const text = await read();
       if (text === null) return;
       const { dictionaryName, valid, invalid } = parseDictionaryFile(text);
       const plan = repository.planImport(valid.map(({ draft }) => draft));
@@ -58,6 +61,14 @@ export function ImportScreen() {
       setBusy(false);
     }
   };
+
+  const begin = useEffectEvent(() => {
+    if (uri) void choose(() => readDictionaryFile(uri));
+  });
+  useEffect(() => {
+    const timer = setTimeout(() => begin(), 0);
+    return () => clearTimeout(timer);
+  }, []);
 
   const commit = (preview: Preview, accepted: Set<number>) => {
     const { plan, invalid } = preview;
@@ -123,7 +134,7 @@ export function ImportScreen() {
             {step.error} Nothing was added.
           </ThemedText>
         )}
-        <Button label="Choose file" primary onPress={choose} disabled={busy} />
+        <Button label="Choose file" primary onPress={() => choose(pickDictionaryFile)} disabled={busy} />
       </ScrollView>
     </DialogScreen>
   );

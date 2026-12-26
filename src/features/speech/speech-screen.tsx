@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Choice } from '@/components/choice';
@@ -10,45 +10,22 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 import { VOICES } from './assets';
+import { PROBLEMS } from './problems';
 import { useSpeech } from './speech-provider';
 
-/** The key, voice and limit for making recordings. */
+/** The voice and limit for making recordings. */
 export function SpeechScreen() {
   const router = useRouter();
   const theme = useTheme();
   const { speech, shown } = useSpeech();
   const usage = shown.getUsage();
-  const hasKey = shown.hasKey();
-  const [apiKey, setApiKey] = useState('');
   const [limit, setLimit] = useState(String(usage.limit));
-  const [error, setError] = useState<string | null>(null);
   const validLimit = /^\d{1,8}$/.test(limit.trim());
 
   const inputStyle = [
     styles.input,
     { color: theme.text, backgroundColor: theme.backgroundElement },
   ];
-
-  const saveKey = async () => {
-    try {
-      await speech.saveKey(apiKey);
-      setApiKey('');
-      setError(null);
-    } catch {
-      setError('The key could not be saved on this phone.');
-    }
-  };
-
-  const confirmRemove = () =>
-    Alert.alert('Remove the API key?', 'Recordings you already have can still be played.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: () =>
-          speech.removeKey().catch(() => setError('The key could not be removed. Try again.')),
-      },
-    ]);
 
   return (
     <DialogScreen
@@ -57,46 +34,15 @@ export function SpeechScreen() {
       onClose={() => (router.canGoBack() ? router.back() : router.replace('/'))}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={dialogStyles.form}>
         <ThemedText>
-          Google Cloud makes the recordings of Hebrew words, with your own API key. Each one is made
-          once, only when you ask for it, and then plays from this phone without internet.
+          Google Cloud makes the recordings of Hebrew words. Each one is made once, only when you ask
+          for it. It is kept on this phone and then plays without internet.
         </ThemedText>
         <ThemedText themeColor="textSecondary">
           The Hebrew text you ask for is sent to Google. Google may charge your account when you use
           more than its free amount.
         </ThemedText>
 
-        <ThemedText accessibilityRole="header" type="smallBold">
-          Google Cloud API key
-        </ThemedText>
-        <ThemedText accessibilityLiveRegion="polite">
-          {hasKey === null && 'Checking for a key…'}
-          {hasKey === true && 'A key is saved on this phone, encrypted. It is never shown.'}
-          {hasKey === false && 'No key is saved.'}
-        </ThemedText>
-        <TextInput
-          accessibilityLabel="API key"
-          placeholder={hasKey ? 'Paste a new key to replace it' : 'Paste your key'}
-          placeholderTextColor={theme.textSecondary}
-          value={apiKey}
-          onChangeText={setApiKey}
-          secureTextEntry
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoComplete="off"
-          importantForAutofill="no"
-          style={inputStyle}
-        />
-        {error !== null && (
-          <ThemedText themeColor="danger" accessibilityLiveRegion="polite">
-            {error}
-          </ThemedText>
-        )}
-        <Button label="Save key" primary disabled={apiKey.trim() === ''} onPress={saveKey} />
-        {hasKey === true && <Button label="Remove key" onPress={confirmRemove} />}
-        <ThemedText type="small" themeColor="textSecondary">
-          In the Google Cloud console, allow the key to use only the Cloud Text-to-Speech API, and
-          set a quota there.
-        </ThemedText>
+        {!shown.hasKey && <ThemedText themeColor="danger">{PROBLEMS['no-key']}</ThemedText>}
 
         <ThemedText accessibilityRole="header" type="smallBold">
           Voice

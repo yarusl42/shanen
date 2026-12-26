@@ -1,6 +1,7 @@
 import { Directory, File, Paths } from 'expo-file-system';
 
 import type { DocumentFormat } from './model';
+import { isMarkdownName } from './markdown';
 import { nativePdf } from './pdf/native';
 
 /** Not the cache directory, which the system may empty. One folder per document, named by its id. */
@@ -15,7 +16,12 @@ export async function pickDocument(): Promise<PickedFile | null> {
   // Any type: many apps report EPUB and even text files as octet-stream.
   const picked = await File.pickFileAsync({ mimeTypes: '*/*' });
   if (picked.canceled) return null;
-  const source = picked.result;
+  return openDocument(picked.result.uri);
+}
+
+/** A file on this phone, chosen here or opened from another app. */
+export async function openDocument(uri: string): Promise<PickedFile> {
+  const source = new File(uri);
   return {
     name: (await nativePdf?.getFileName(source.uri)) ?? source.name,
     size: source.size ?? 0,
@@ -33,13 +39,14 @@ export const readOriginal = (id: string) => getOriginal(id).bytes();
 /** The path for native code, which does not take a file:// address. */
 export const originalPath = (id: string) => decodeURI(getOriginal(id).uri.replace(/^file:\/\//, ''));
 
-/** By content, since names and reported types are unreliable. */
-export function detectFormat(id: string): DocumentFormat {
+/** By content, since names and reported types are unreliable. Only Markdown looks like any text. */
+export function detectFormat(id: string, name: string): DocumentFormat {
   const handle = getOriginal(id).open();
   try {
     const start = String.fromCharCode(...handle.readBytesSync(1024));
     if (start.startsWith('PK')) return 'epub';
-    return start.includes('%PDF-') ? 'pdf' : 'txt';
+    if (start.includes('%PDF-')) return 'pdf';
+    return isMarkdownName(name) ? 'md' : 'txt';
   } finally {
     handle.close();
   }

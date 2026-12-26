@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 
-import { audioAsset, dictionary, sessionItem, setting, trainingSession } from '@/db/schema';
+import { dictionary, setting } from '@/db/schema';
 import { createVocabularyRepository } from '@/features/vocabulary/repository';
 
 import { getAudioKey, getTextOfKey, VOICES } from '../assets';
@@ -20,7 +20,6 @@ function setup() {
   const files = new Map<string, string>();
   const fake = {
     online: true,
-    apiKey: SECRET as string | null,
     problem: null as SynthesisProblem | null,
     damaged: false,
     now: new Date(2026, 11, 25).getTime(),
@@ -28,17 +27,13 @@ function setup() {
   };
   let nextId = 1;
   const newId = () => `id-${nextId++}`;
-  const create = () =>
+  const create = (apiKey = SECRET) =>
     createSpeechService({
       db,
       newId,
       now: () => fake.now,
       isOnline: async () => fake.online,
-      keyStore: {
-        get: async () => fake.apiKey,
-        set: async (value) => void (fake.apiKey = value),
-        remove: async () => void (fake.apiKey = null),
-      },
+      apiKey,
       storage: {
         async save(name, audio) {
           if (fake.damaged) throw new Error('cannot open');
@@ -95,9 +90,8 @@ it('gives the screens a new snapshot for every change', async () => {
   expect(speech.getSnapshot()).toBe(speech.getSnapshot());
   await speech.request('כלב');
   expect(states).toEqual(['generating', 'ready']);
-  await speech.saveKey('another');
   speech.setVoice(VOICES[1]);
-  expect(seen.size).toBe(5);
+  expect(seen.size).toBe(4);
 });
 
 it('sends one request for rapid taps', async () => {
@@ -201,42 +195,20 @@ it('needs a new recording for another text or voice, and keeps the old one', asy
   expect(getTextOfKey(getAudioKey('א | ב', VOICES[0]))).toBe('א | ב');
 });
 
-it('deletes only recordings that nothing needs', async () => {
-  const { speech, db, files, add, words } = setup();
-  add('כלב', 'הכלב ישן');
-  const shared = add('בית');
-  await speech.requestAll(['כלב', 'הכלב ישן', 'בית', 'נמחק', 'בשימוש']);
-  files.set('leftover.mp3.part', '');
-  db.insert(trainingSession)
-    .values({ id: 'S', mode: 'AUDIO_DICTATION', status: 'active', startedAt: 0, activeMs: 0, lastActivityAt: 0 })
-    .run();
-  db.insert(sessionItem)
-    .values({
-      id: 'I',
-      sessionId: 'S',
-      vocabularyId: shared,
-      mode: 'AUDIO_DICTATION',
-      position: 0,
-      status: 'pending',
-      attempts: 0,
-      prompt: getAudioKey('בשימוש', VOICES[0]),
-    })
-    .run();
-  speech.cleanUp();
-  const texts = () => db.select().from(audioAsset).all().map(({ text }) => text).sort();
-  expect(texts()).toEqual(['כלב', 'הכלב ישן', 'בית', 'בשימוש'].sort());
-  expect(files.size).toBe(4);
-
-  // In another voice, the old recording goes only once there is a new one.
+it('keeps recordings for good, whatever happens to the words and the voice', async () => {
+  const { speech, files, fake, add, words, create } = setup();
+  const word = add('כלב');
+  await speech.requestAll(['כלב', 'לא נשמר']);
   speech.setVoice(VOICES[1]);
   await speech.request('כלב');
-  speech.cleanUp();
-  expect(texts().filter((text) => text === 'כלב')).toHaveLength(1);
-  expect(texts()).toContain('בית');
-
-  words.remove(shared); // Also ends the use by the session.
-  speech.cleanUp();
-  expect(texts()).toEqual(['כלב', 'הכלב ישן'].sort());
+  words.remove(word);
+  files.set('leftover.mp3.part', '');
+  const restarted = create();
+  restarted.cleanUp();
+  expect(files.size).toBe(3); // Only what never became a recording is removed.
+  restarted.setVoice(VOICES[0]);
+  await restarted.requestAll(['כלב', 'לא נשמר']);
+  expect(fake.requests).toHaveLength(3);
 });
 
 it('forgets a recording whose file is gone', async () => {
@@ -254,16 +226,13 @@ it('keeps the key out of the database, the statuses and the logs', async () => {
   const logs = (['log', 'warn', 'error'] as const).map((name) =>
     jest.spyOn(console, name).mockImplementation(() => {})
   );
-  await speech.saveKey(` ${SECRET} `);
-  expect(fake.apiKey).toBe(SECRET);
   fake.problem = 'denied';
   await speech.request('כלב');
-  await speech.refreshKey();
-  expect(speech.hasKey()).toBe(true);
   const stored = JSON.stringify([
     db.select().from(setting).all(),
     db.$client.serialize().toString('latin1'),
     speech.getStatus('כלב'),
+    speech.getSnapshot(),
     String(new SynthesisError('denied').stack),
   ]);
   expect(stored).not.toContain(SECRET);
@@ -271,9 +240,17 @@ it('keeps the key out of the database, the statuses and the logs', async () => {
     expect(JSON.stringify(log.mock.calls)).not.toContain(SECRET);
     log.mockRestore();
   });
-  await speech.removeKey();
-  expect(speech.hasKey()).toBe(false);
-  expect(await speech.request('כלב')).toEqual({ state: 'failed', problem: 'no-key' });
-  await speech.saveKey(SECRET);
+});
+
+it('works after a build with a key replaces one without', async () => {
+  const { create, fake, add } = setup();
+  add('כלב');
+  const without = create('');
+  expect(without.hasKey).toBe(false);
+  expect(await without.request('כלב')).toEqual({ state: 'failed', problem: 'no-key' });
+  expect(fake.requests).toHaveLength(0);
+  const speech = create();
+  speech.cleanUp();
   expect(speech.getStatus('כלב')).toEqual({ state: 'none' });
+  expect(await speech.request('כלב')).toEqual({ state: 'ready' });
 });

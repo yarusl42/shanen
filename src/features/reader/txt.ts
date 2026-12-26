@@ -73,11 +73,8 @@ export function splitParagraphs(text: string): RawBlock[] {
   });
 }
 
-export async function importTxt(
-  bytes: Uint8Array,
-  fileName: string,
-  signal?: AbortSignal
-): Promise<ImportedDocument> {
+/** The text of a file, with one kind of line break. */
+export function decodeText(bytes: Uint8Array): string {
   if (bytes.length > MAX_TXT_BYTES) {
     throw new ReaderImportError(`This file is larger than ${MAX_TXT_BYTES / 1024 / 1024} MB.`);
   }
@@ -90,8 +87,16 @@ export async function importTxt(
     );
   }
   if (text.includes('\0')) throw new ReaderImportError('This file is not a text file.');
+  return text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+}
+
+export async function importTxt(
+  bytes: Uint8Array,
+  fileName: string,
+  signal?: AbortSignal
+): Promise<ImportedDocument> {
+  const text = decodeText(bytes);
   await pause(signal);
-  text = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   const raw = splitParagraphs(text);
   if (raw.length === 0) throw new ReaderImportError('This file has no text.');
   await pause(signal);

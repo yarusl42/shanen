@@ -35,7 +35,7 @@ export function SpeechProvider({ children }: PropsWithChildren) {
     } catch {
       report();
     }
-    service.refreshKey().then(retry).catch(report);
+    retry();
     const stopListening = onOnline(retry);
     const appState = AppState.addEventListener('change', (state) => {
       if (state === 'active') retry();

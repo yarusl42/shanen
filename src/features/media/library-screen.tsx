@@ -2,19 +2,19 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { DialogScreen } from '@/components/dialog-screen';
 import { ThemedText } from '@/components/themed-text';
-import { Spacing } from '@/constants/theme';
+import { ThemedView } from '@/components/themed-view';
+import { MaxContentWidth, Spacing } from '@/constants/theme';
 import type { Media } from '@/db/schema';
 import { useDictionaries } from '@/features/dictionaries/dictionary-provider';
-import { directionOf } from '@/features/reader/model';
 import { useTheme } from '@/hooks/use-theme';
 
-import { removeFolder, removeOrphans } from './files';
-import { describeJob, describeStatus, formatSize } from './labels';
+import { copyOf, removeFolder, removeOrphans } from './files';
+import { formatSize } from './labels';
+import { MediaCard } from './media-card';
 import { useMedia } from './media-provider';
-import { formatTime } from './plan';
 
 let cleaned = false;
 
@@ -22,34 +22,34 @@ let cleaned = false;
 export function MediaLibraryScreen() {
   const router = useRouter();
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const { active } = useDictionaries();
-  const { repository, service, job } = useMedia();
+  const { repository, release } = useMedia();
   const [items, setItems] = useState<Media[]>([]);
 
   const refresh = useCallback(() => setItems(repository.list(active.id)), [repository, active.id]);
-  // Also when a transcript has made progress.
-  useFocusEffect(useCallback(() => refresh(), [refresh, job?.step])); // eslint-disable-line react-hooks/exhaustive-deps
+  useFocusEffect(refresh);
 
   // Once per start, when no import can be running yet.
   useEffect(() => {
-    if (cleaned || service.isRunning()) return;
+    if (cleaned) return;
     cleaned = true;
     try {
       removeOrphans(repository.allIds());
     } catch (error) {
       console.warn('Could not remove left-over files', error);
     }
-  }, [repository, service]);
+  }, [repository]);
 
   const confirmDelete = (item: Media) => {
-    if (service.isRunning() && job?.mediaId === item.id) {
-      return Alert.alert('A transcript is being made', 'Stop it before you delete this.');
-    }
     const words = repository.countWords(item.id);
+    const copied = item.address === null && copyOf(item.id) !== null;
     Alert.alert(
       `Delete “${item.title}”?`,
-      `This removes the app’s copy (${formatSize(item.bytes)}) and the transcript. The file you imported it from is not touched. Words you saved stay in the dictionary${
-        words > 0 ? `, but ${words === 1 ? '1 word loses' : `${words} words lose`} the original speech` : ''
+      `This removes its text${
+        copied ? ` and the copy in the app (${formatSize(item.bytes)})` : '. The video itself is not touched'
+      }. Words you saved stay in the dictionary${
+        words > 0 ? `, but ${words === 1 ? '1 word forgets' : `${words} words forget`} where it was heard` : ''
       }.`,
       [
         { text: 'Cancel', style: 'cancel' },
@@ -58,10 +58,11 @@ export function MediaLibraryScreen() {
           style: 'destructive',
           onPress: () => {
             repository.remove(item.id);
+            [item.address, item.origin].forEach((address) => address !== null && release(address));
             try {
               removeFolder(item.id);
             } catch (error) {
-              console.warn('Could not remove the file', error); // The next start tries again.
+              console.warn('Could not remove the files', error); // The next start tries again.
             }
             refresh();
           },
@@ -71,93 +72,93 @@ export function MediaLibraryScreen() {
   };
 
   return (
-    <DialogScreen
-      title="Videos and recordings"
-      closeLabel="Back"
-      onClose={() => (router.canGoBack() ? router.back() : router.replace('/reader'))}
-      action={{ label: 'Import', onPress: () => router.push('/media-import') }}>
-      <FlatList
-        data={items}
-        keyExtractor={({ id }) => id}
-        contentContainerStyle={styles.list}
-        ListHeaderComponent={
-          <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-            {active.name}
-          </ThemedText>
-        }
-        renderItem={({ item }) => (
-          <View style={[styles.item, { backgroundColor: theme.backgroundElement }]}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityHint="Opens the player"
-              onPress={() => router.navigate({ pathname: '/watch', params: { id: item.id } })}
-              style={({ pressed }) => [styles.open, pressed && styles.pressed]}>
-              <ThemedText
-                numberOfLines={2}
-                style={[styles.bold, directionOf(item.title) === 'rtl' && styles.rtl]}>
-                {item.title}
-              </ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {item.kind === 'video' ? 'Video' : 'Audio'} · {formatTime(item.durationMs)} ·{' '}
-                {formatSize(item.bytes)}
-              </ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {job && job.mediaId === item.id && job.step !== 'ended'
-                  ? describeJob(job)
-                  : describeStatus(item)}
-              </ThemedText>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Delete ${item.title}`}
-              onPress={() => confirmDelete(item)}
-              style={({ pressed }) => [styles.icon, pressed && styles.pressed]}>
-              <SymbolView
-                name={{ ios: 'trash', android: 'delete', web: 'delete' }}
-                tintColor={theme.textSecondary}
-                size={24}
-              />
-            </Pressable>
+    <ThemedView
+      style={[
+        styles.screen,
+        { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right },
+      ]}>
+      <View style={styles.content}>
+        <View style={styles.header}>
+          <View style={styles.heading}>
+            <ThemedText accessibilityRole="header" style={styles.title}>
+              Videos
+            </ThemedText>
+            <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+              {active.name}
+            </ThemedText>
           </View>
-        )}
-        ListEmptyComponent={
-          <ThemedText themeColor="textSecondary" style={styles.empty}>
-            Nothing here yet. Import a video or a recording from this phone, and the app writes down
-            what is said in it.
-          </ThemedText>
-        }
-      />
-    </DialogScreen>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Add a video"
+            onPress={() => router.push('/media-import')}
+            style={({ pressed }) => [
+              styles.add,
+              { backgroundColor: theme.accent },
+              pressed && styles.pressed,
+            ]}>
+            <SymbolView
+              name={{ ios: 'plus', android: 'add', web: 'add' }}
+              tintColor={theme.onAccent}
+              size={28}
+            />
+          </Pressable>
+        </View>
+        <FlatList
+          data={items}
+          keyExtractor={({ id }) => id}
+          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + Spacing.three }]}
+          renderItem={({ item }) => (
+            <MediaCard
+              media={item}
+              onDelete={() => confirmDelete(item)}
+            />
+          )}
+          ListEmptyComponent={
+            <ThemedText themeColor="textSecondary" style={styles.empty}>
+              Nothing here yet. Add a video from YouTube, a link or this phone, and read its subtitles.
+            </ThemedText>
+          }
+        />
+      </View>
+    </ThemedView>
   );
 }
 
 const styles = StyleSheet.create({
-  list: {
-    gap: Spacing.two,
-    padding: Spacing.three,
+  screen: {
+    flex: 1,
+    alignItems: 'center',
   },
-  item: {
+  content: {
+    flex: 1,
+    width: '100%',
+    maxWidth: MaxContentWidth,
+  },
+  header: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: Spacing.three,
+    gap: Spacing.three,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
   },
-  open: {
+  heading: {
     flex: 1,
-    gap: Spacing.half,
-    padding: Spacing.three,
   },
-  bold: {
+  title: {
+    fontSize: 28,
+    lineHeight: 36,
     fontWeight: 700,
   },
-  rtl: {
-    writingDirection: 'rtl',
-    textAlign: 'right',
-  },
-  icon: {
+  add: {
     width: 48,
     height: 48,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  list: {
+    gap: Spacing.three,
+    padding: Spacing.three,
   },
   pressed: {
     opacity: 0.6,

@@ -9,8 +9,12 @@ const MIME_TYPE = 'application/json';
 export async function pickDictionaryFile(): Promise<string | null> {
   // Any type: Android reports JSON files as text/plain or octet-stream depending on their source.
   const picked = await File.pickFileAsync({ mimeTypes: '*/*' });
-  if (picked.canceled) return null;
-  const file = picked.result;
+  return picked.canceled ? null : readDictionaryFile(picked.result.uri);
+}
+
+/** The text of a file, chosen here or opened from another app. */
+export async function readDictionaryFile(uri: string): Promise<string> {
+  const file = new File(uri);
   checkFileSize(file.size);
   const bytes = await file.bytes();
   checkFileSize(bytes.length); // Some providers do not report the size beforehand.

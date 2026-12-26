@@ -1,0 +1,29 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.appsupport'
+version = '1.0.0'
+
+// The key for speech comes from .env, which git ignores, and becomes a part of the APK. Whoever has
+// the APK can take it out, so the key must be restricted at Google. See docs/speech.md.
+def environment = new Properties()
+def text = providers.fileContents(rootProject.layout.projectDirectory.file('../.env')).asText.orNull
+if (text != null) environment.load(new StringReader(text))
+def speechKey = (environment.getProperty('GOOGLE_TTS_API_KEY') ?: '').trim().replaceAll(/^["']|["']$/, '')
+if (!(speechKey ==~ /[A-Za-z0-9_.-]*/)) {
+  throw new GradleException('GOOGLE_TTS_API_KEY in .env has characters that no key has')
+}
+
+android {
+  namespace "expo.modules.appsupport"
+  buildFeatures {
+    buildConfig true
+  }
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+    buildConfigField 'String', 'SPEECH_KEY', "\"$speechKey\""
+  }
+}

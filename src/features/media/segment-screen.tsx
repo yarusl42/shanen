@@ -11,7 +11,7 @@ import { HebrewText } from '@/features/vocabulary/hebrew-text';
 import { useTheme } from '@/hooks/use-theme';
 
 import { useMedia } from './media-provider';
-import { formatTime } from './plan';
+import { formatTime } from './segments';
 
 /** Corrects the text of one part of a transcript. Its time stays the same. */
 export function SegmentScreen({ mediaId, id }: { mediaId: string; id: string }) {
@@ -20,7 +20,7 @@ export function SegmentScreen({ mediaId, id }: { mediaId: string; id: string }) 
   const { repository } = useMedia();
   const [segment] = useState(() => repository.segments(mediaId).find((candidate) => candidate.id === id));
   const [text, setText] = useState(segment?.text ?? '');
-  const close = () => (router.canGoBack() ? router.back() : router.replace('/media'));
+  const close = () => (router.canGoBack() ? router.back() : router.replace('/videos'));
 
   const save = () => {
     repository.correct(mediaId, id, text);
@@ -29,7 +29,7 @@ export function SegmentScreen({ mediaId, id }: { mediaId: string; id: string }) 
 
   return (
     <DialogScreen
-      title="Correct the transcript"
+      title="Correct the text"
       closeLabel="Cancel"
       onClose={close}
       action={segment ? { label: 'Save', onPress: save } : undefined}>
@@ -56,12 +56,12 @@ export function SegmentScreen({ mediaId, id }: { mediaId: string; id: string }) 
             />
             {text.trim() === '' && (
               <ThemedText type="small" themeColor="textSecondary">
-                Without any text, this part is removed from the transcript.
+                Without any text, this part is removed.
               </ThemedText>
             )}
             {segment.recognized !== null && (
               <>
-                <ThemedText type="smallBold">What the app heard</ThemedText>
+                <ThemedText type="smallBold">Before your correction</ThemedText>
                 {directionOf(segment.recognized, 'rtl') === 'rtl' ? (
                   <HebrewText>{segment.recognized}</HebrewText>
                 ) : (

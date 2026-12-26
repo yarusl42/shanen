@@ -19,7 +19,41 @@
       "allowBackup": false,
       "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
       "predictiveBackGestureEnabled": false,
-      "package": "com.anonymous.learningapp"
+      "package": "com.anonymous.learningapp",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "category": ["DEFAULT"],
+          "data": [
+            { "mimeType": "application/pdf" },
+            { "mimeType": "text/plain" },
+            { "mimeType": "application/epub+zip" },
+            { "mimeType": "text/markdown" },
+            { "mimeType": "text/x-markdown" },
+            { "mimeType": "application/json" },
+            { "mimeType": "application/zip" },
+            { "mimeType": "application/x-zip-compressed" }
+          ]
+        },
+        {
+          "action": "VIEW",
+          "category": ["DEFAULT"],
+          "data": [
+            {
+              "scheme": "content",
+              "host": "*",
+              "mimeType": "application/octet-stream"
+            },
+            { "pathPattern": ".*\\\\.epub" },
+            { "pathPattern": ".*\\\\.md" },
+            { "pathPattern": ".*\\\\.markdown" },
+            { "pathPattern": ".*\\\\.json" },
+            { "pathPattern": ".*\\\\.zip" },
+            { "pathPattern": ".*\\\\.txt" },
+            { "pathPattern": ".*\\\\.pdf" }
+          ]
+        }
+      ]
     },
     "web": {
       "output": "server",
@@ -30,9 +64,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
+          "backgroundColor": "#0A2037",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "imageWidth": 150
         }
       ],
       "expo-sqlite",
@@ -53,14 +87,12 @@
           "enableBackgroundPlayback": false
         }
       ],
-      "expo-secure-store",
       [
         "llama.rn",
         {
           "enableOpenCLAndHexagon": false
         }
       ],
-      "expo-video",
       "./plugins/with-release-signing"
     ],
     "experiments": {

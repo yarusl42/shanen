@@ -74,11 +74,12 @@ function Screens() {
         <Stack.Screen name="reader-import" options={{ presentation: 'modal' }} />
         <Stack.Screen name="reader-pages" options={{ presentation: 'modal' }} />
         <Stack.Screen name="reader-page" options={{ presentation: 'modal' }} />
-        <Stack.Screen name="media" />
         <Stack.Screen name="media-import" options={{ presentation: 'modal' }} />
-        <Stack.Screen name="watch" />
+        <Stack.Screen name="transcript" />
+        <Stack.Screen name="media-edit" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="open" />
         <Stack.Screen name="segment" options={{ presentation: 'modal' }} />
-        <Stack.Screen name="transcription" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="media-subtitles" options={{ presentation: 'modal' }} />
         <Stack.Screen name="backup" options={{ presentation: 'modal' }} />
         <Stack.Screen name="intervals" options={{ presentation: 'modal' }} />
         <Stack.Screen name="reminders" options={{ presentation: 'modal' }} />

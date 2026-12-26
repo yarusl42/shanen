@@ -71,6 +71,13 @@
       "when": 1798220285296,
       "tag": "0009_media",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798238062716,
+      "tag": "0010_zippy_psynapse",
+      "breakpoints": true
     }
   ]
 }

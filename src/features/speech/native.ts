@@ -1,13 +1,13 @@
 import { randomUUID } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 import { addNetworkStateListener, getNetworkStateAsync } from 'expo-network';
-import * as SecureStore from 'expo-secure-store';
 
 import type { AppDatabase } from '@/db/types';
+import { appSupport } from '@/lib/app-support';
 
 import { synthesize } from './google';
 import { canOpen } from './player';
-import { createSpeechService, type AudioStorage, type KeyStore } from './service';
+import { createSpeechService, type AudioStorage } from './service';
 
 /** Not the cache directory, which the system may empty. */
 const getDirectory = () => new Directory(Paths.document, 'speech');
@@ -39,14 +39,6 @@ const storage: AudioStorage = {
   },
 };
 
-const KEY_NAME = 'google-tts-api-key';
-
-const keyStore: KeyStore = {
-  get: () => SecureStore.getItemAsync(KEY_NAME),
-  set: (apiKey) => SecureStore.setItemAsync(KEY_NAME, apiKey),
-  remove: () => SecureStore.deleteItemAsync(KEY_NAME),
-};
-
 async function isOnline() {
   const { isConnected, isInternetReachable } = await getNetworkStateAsync();
   return isConnected !== false && isInternetReachable !== false;
@@ -61,4 +53,11 @@ export function onOnline(callback: () => void) {
 }
 
 export const createNativeSpeechService = (db: AppDatabase) =>
-  createSpeechService({ db, storage, keyStore, synthesize, isOnline, newId: randomUUID });
+  createSpeechService({
+    db,
+    storage,
+    apiKey: appSupport?.getSpeechKey() ?? '',
+    synthesize,
+    isOnline,
+    newId: randomUUID,
+  });

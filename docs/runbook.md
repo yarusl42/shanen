@@ -12,9 +12,8 @@ For whoever uses, installs or changes the app. Details: [words file](dictionary-
 | Offline translation (Google ML Kit) | about 30 MB | everything else |
 | Niqqud and pronunciation (Phonikud) | 308 MB | everything else; you can type both yourself |
 | Example sentences (DictaLM 3.0) | 1.1 GB | everything else; you can type them yourself |
-| Transcripts (Whisper, ivrit.ai) | 1.7 GB | everything else |
 | Scanned PDFs (Tesseract), offered during import | 19 MB | PDFs with text |
-| Speech (Google Cloud) | your own [key](speech.md#set-up-the-key) | recordings made earlier |
+| Speech (Google Cloud) | your own [key](speech.md#set-up-the-key) in the build | recordings made earlier |
 
 Speech is the only thing that needs a connection again, once for each new text.
 
@@ -62,14 +61,14 @@ Android only installs an update that is signed with the same key as the app. Wit
 3. Run `prebuild` and the build again. `plugins/with-release-signing.js` uses the key when these lines are there.
 4. Copy the `.jks` file to a second safe place, not in this repository and not on the phone. Without it you can never update the installed app again, only uninstall it.
 
-**Changing the key of an app that is already installed:** make a backup in the app and copy it off the phone, uninstall the app, install the new one, restore the backup, and set up the models and the Google key again.
+**Changing the key of an app that is already installed:** make a backup in the app and copy it off the phone, uninstall the app, install the new one, restore the backup, and set up the models again.
 
 ## Limits
 
 - **Reminders** are planned by Android and may come late, above all with battery saving on. After a forced stop they come back when the app is opened.
-- **Transcripts and downloads** run while the app is open. Android may stop them in the background; they continue where they were when you start them again.
-- **Memory:** example sentences and transcripts each need about 2 GB. Only one of them is loaded at a time.
-- **Quality:** niqqud, translations, examples and transcripts are made by models and contain mistakes. Everything can be corrected by hand.
+- **Downloads** run while the app is open. They continue where they were when you start them again.
+- **Memory:** example sentences need about 2 GB while they are written.
+- **Quality:** niqqud, translations and examples are made by models and contain mistakes. Everything can be corrected by hand.
 - There is no sync between phones. A backup is the way to move.
 
 ## When something is wrong
@@ -83,7 +82,7 @@ The app does not log words, texts or keys. "Could not open your vocabulary" at t
 | | |
 |---|---|
 | A feature says it is not available in this build | It is Expo Go or an old development build. Build again. |
-| Not enough storage | Models can be deleted on the same screens, videos in their library. |
+| Not enough storage | Models can be deleted on the same screens, texts in their library. |
 | A backup is refused | The message says why. Nothing was changed. |
 
 ## What was tested on a device
@@ -91,15 +90,16 @@ The app does not log words, texts or keys. "Could not open your vocabulary" at t
 On 25 December 2026, with the release APK on an **Android emulator** (arm64, 4 GB, on an M1 Mac), not on a real phone:
 
 - Update from stage 11 with its words; start without a connection.
-- Transcripts in airplane mode: a 1-minute Hebrew video (2 minutes) and a 7½-minute recording (about 15), stopped, killed and continued; English; silence, Russian, a video without sound and a broken file.
-- In a transcript: jumping to a time, saving a word, original speech, niqqud, translation, correction.
+- In the text of a video: saving a word, niqqud, translation, correction.
 - Backup and restore on a clean install: every row and file the same. 946 MB with about 130 MB of memory. Cancelled, killed, without storage, and with seven kinds of damaged or foreign files.
 
-**Not tested:** a real phone (speed, heat, battery, late reminders), TalkBack, small screens, real Google speech (no valid key yet) and so spoken words in a restored backup, reminders planned again after a restore, a signing key of your own, transcripts of conversations or with music. Interrupting the exchange of the data itself is covered by tests only, at every step.
+- On 26 December 2026: pages by swipe and volume keys, the page bar, colors of saved words, Markdown, opening a book and a dictionary from the Files app, adding videos from the phone and a refused one from YouTube, attaching subtitles from files (SRT in Windows-1255, a copied transcript), editing the origin, opening videos in other apps, the loading screen, one recording from Google and playing it offline.
+
+**Not tested:** a real phone (speed, heat, battery, late reminders), TalkBack, small screens, spoken words in a restored backup, subtitles from a link to a file, subtitles from YouTube inside the app (YouTube refused the emulator every time), reminders planned again after a restore, a signing key of your own. Interrupting the exchange of the data itself is covered by tests only, at every step.
 
 ## For agents
 
 - Read `AGENTS.md`, then the document of the feature. `docs/README.md` holds the plan and what must stay true.
 - Check with `npm test`, `npm run typecheck` and `npm run lint`. Tests use fakes for native modules: they say nothing about models, decoding or ZIP files on a phone.
 - A schema change needs a new migration (`npm run db:generate -- --name …`), never a change to an old one. Backups from older versions depend on them.
-- Never print, commit or bundle keys. `.env` is only for `scripts/check-speech.mjs`.
+- Never print or commit keys. The speech key in `.env` becomes a part of the APK, so do not give the APK to others; see [speech](speech.md#where-the-key-is).

@@ -1,18 +1,23 @@
 import { Directory, File, Paths } from 'expo-file-system';
+import { getContentUriAsync } from 'expo-file-system/legacy';
 
 import { nativePdf } from '@/features/reader/pdf/native';
+
+import { nativeMedia } from './native';
+import { MAX_SUBTITLE_BYTES } from './subtitles';
 
 /** Not the cache directory, which the system may empty. One folder per file, named by its id. */
 const getRoot = () => new Directory(Paths.document, 'media');
 const getFolder = (id: string) => new Directory(getRoot(), id);
-/** Without an extension: the content says what it is. */
+/** Earlier versions of the app copied videos. New ones stay where they are. */
 const getOriginal = (id: string) => new File(getFolder(id), 'original');
 
 const toPath = (file: File) => decodeURI(file.uri.replace(/^file:\/\//, ''));
 
-export type PickedMedia = { name: string; size: number; saveAs: (id: string) => Promise<void> };
+/** `address` can be read later too, until the file is deleted or moved. */
+export type PickedMedia = { name: string; size: number; address: string };
 
-/** Lets the user choose a file. Null when they cancel. The chosen file is only ever read. */
+/** Lets the user choose a file. Null when they cancel. It is only ever read, and never copied. */
 export async function pickMedia(): Promise<PickedMedia | null> {
   const picked = await File.pickFileAsync({ mimeTypes: ['video/*', 'audio/*', 'application/ogg'] });
   if (picked.canceled) return null;
@@ -20,25 +25,59 @@ export async function pickMedia(): Promise<PickedMedia | null> {
   return {
     name: (await nativePdf?.getFileName(source.uri)) ?? source.name,
     size: source.size ?? 0,
-    async saveAs(id) {
-      getFolder(id).create({ intermediates: true });
-      await source.copy(getOriginal(id));
-    },
+    address: source.uri,
   };
 }
 
-export const freeSpace = () => Paths.availableDiskSpace;
-export const mediaSize = (id: string) => getOriginal(id).size ?? 0;
-export const mediaExists = (id: string) => getOriginal(id).exists;
-export const mediaUri = (id: string) => getOriginal(id).uri;
-export const mediaPath = (id: string) => toPath(getOriginal(id));
+/** Lets the user choose a file of subtitles, and reads it. Null when they cancel. */
+export async function pickSubtitles(): Promise<Uint8Array | null> {
+  // Any type: hardly any app knows what an SRT file is.
+  const picked = await File.pickFileAsync({ mimeTypes: '*/*' });
+  if (picked.canceled) return null;
+  const handle = picked.result.open();
+  try {
+    // One byte too many tells that it is too large, without reading all of it.
+    return handle.readBytesSync(Math.min(handle.size ?? Infinity, MAX_SUBTITLE_BYTES + 1));
+  } finally {
+    handle.close();
+  }
+}
+
+/** The path of a copy from an earlier version of the app, or null. */
+export const copyOf = (id: string) => (getOriginal(id).exists ? toPath(getOriginal(id)) : null);
+
+/** An address with which another app can read that copy, or null. */
+export const shareCopy = async (id: string) =>
+  getOriginal(id).exists ? getContentUriAsync(getOriginal(id).uri) : null;
+
+const THUMBNAIL = 'thumbnail.jpg';
+const MAX_THUMBNAIL = 5_000_000;
+export const thumbnailUri = (id: string, name: string) => new File(getFolder(id), name).uri;
+
+/** Saves the picture of a video. Returns its name, or null: a video can do without. */
+export async function saveThumbnail(
+  id: string,
+  from: { video: string } | { image: string }
+): Promise<string | null> {
+  const file = new File(getFolder(id), THUMBNAIL);
+  try {
+    getFolder(id).create({ intermediates: true, idempotent: true });
+    if ('video' in from) await nativeMedia?.saveThumbnail(from.video, toPath(file));
+    else await File.downloadFileAsync(from.image, file, { idempotent: true });
+    if (file.exists && file.size > 0 && file.size <= MAX_THUMBNAIL) return THUMBNAIL;
+  } catch (error) {
+    console.warn('Could not save a thumbnail', error);
+  }
+  if (file.exists) file.delete();
+  return null;
+}
 
 export function removeFolder(id: string) {
   const folder = getFolder(id);
   if (folder.exists) folder.delete();
 }
 
-/** Removes copies that no longer belong to anything. Files outside the app are never touched. */
+/** Removes thumbnails and copies that no longer belong to anything. Files outside the app are never touched. */
 export function removeOrphans(ids: string[]) {
   const root = getRoot();
   if (root.exists) {
@@ -46,31 +85,4 @@ export function removeOrphans(ids: string[]) {
       if (!ids.includes(entry.name)) entry.delete();
     }
   }
-  const sound = soundFile();
-  if (sound.exists) sound.delete();
 }
-
-/** The decoded sound of the file being transcribed. It can be made again, so it is not kept. */
-const soundFile = () => new File(Paths.cache, 'transcription.pcm');
-
-export const sound = {
-  path: () => toPath(soundFile()),
-  /** Reads samples from one time to another. Never the whole file, which can be very large. */
-  read(startMs: number, endMs: number): ArrayBuffer {
-    const handle = soundFile().open();
-    try {
-      const from = Math.floor(startMs * 16) * 2;
-      handle.offset = from;
-      const bytes = handle.readBytesSync(Math.floor(endMs * 16) * 2 - from);
-      return bytes.buffer.byteLength === bytes.byteLength
-        ? (bytes.buffer as ArrayBuffer)
-        : (bytes.slice().buffer as ArrayBuffer);
-    } finally {
-      handle.close();
-    }
-  },
-  remove() {
-    const file = soundFile();
-    if (file.exists) file.delete();
-  },
-};

@@ -1,4 +1,4 @@
-import { count, isNotNull, sql } from 'drizzle-orm';
+import { count, isNotNull, isNull, sql } from 'drizzle-orm';
 
 import {
   audioAsset,
@@ -32,15 +32,23 @@ export function listFiles(db: AppDatabase): { files: string[]; media: string[] }
     .where(isNotNull(readerBlock.asset))
     .all();
   const recordings = db.select({ name: audioAsset.fileName }).from(audioAsset).all();
+  const thumbnails = db
+    .select({ id: media.id, name: media.thumbnail })
+    .from(media)
+    .where(isNotNull(media.thumbnail))
+    .all();
   return {
     files: [
       ...originals.map(({ id }) => `files/reader/${id}/original`),
       ...images.map(({ id, asset }) => `files/reader/${id}/${asset}`),
       ...recordings.map(({ name }) => `files/speech/${name}`),
+      ...thumbnails.map(({ id, name }) => `files/media/${id}/${name}`),
     ],
+    // Only those from before version 0010 are copies. The others stay where they are.
     media: db
       .select({ id: media.id })
       .from(media)
+      .where(isNull(media.address))
       .all()
       .map(({ id }) => `files/media/${id}/original`),
   };
@@ -91,6 +99,7 @@ export function checkContents(db: AppDatabase, fresh: AppDatabase, manifest: Man
   ];
   const names = [
     ...db.select({ name: audioAsset.fileName }).from(audioAsset).all(),
+    ...db.select({ name: media.thumbnail }).from(media).where(isNotNull(media.thumbnail)).all(),
     ...db.selectDistinct({ name: readerBlock.asset }).from(readerBlock).where(isNotNull(readerBlock.asset)).all(),
   ];
   if (!ids.every(({ id }) => isId(id)) || !names.every(({ name }) => isFileName(name ?? ''))) {

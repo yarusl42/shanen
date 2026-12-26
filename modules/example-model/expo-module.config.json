@@ -1,6 +1,6 @@
 {
   "platforms": ["android"],
   "android": {
-    "modules": ["expo.modules.examplemodel.ExampleModelModule", "expo.modules.examplemodel.SpeechModelModule"]
+    "modules": ["expo.modules.examplemodel.ExampleModelModule"]
   }
 }

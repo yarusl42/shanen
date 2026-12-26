@@ -45,7 +45,7 @@ it('publishes a document with its blocks in order', () => {
   expect(repository.get('a')).toMatchObject({ title: 'Default', fileName: 'a.txt', warnings: ['careful'] });
   const outline = repository.outline('a');
   expect(outline).toHaveLength(120);
-  expect(outline[11]).toEqual({ id: 's1b12', section: 1, length: 7 });
+  expect(outline[11]).toEqual({ id: 's1b12', section: 1, direction: 'rtl', length: 7 });
   const blocks = repository.blocks('a', ['s1b100', 's1b2', 'nothing', 's1b10']);
   expect(blocks.map(({ text }) => text)).toEqual(['פסקה 1', 'פסקה 9', 'פסקה 99']);
 });

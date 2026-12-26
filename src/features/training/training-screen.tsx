@@ -17,6 +17,7 @@ import { PROBLEMS } from '@/features/speech/problems';
 import { useSpeech } from '@/features/speech/speech-provider';
 import { useTheme } from '@/hooks/use-theme';
 
+import { ModeIcon } from './mode-icon';
 import { getMode, TRAINING_MODES, type TrainingModeId } from './modes';
 import type { Scope } from './queue';
 import type { SessionView, TrainingSetup, WordCount } from './repository';
@@ -99,10 +100,13 @@ function Unfinished({ view, onEnded }: { view: SessionView; onEnded: () => void 
   return (
     <View style={styles.section}>
       <ThemedText style={styles.bold}>You have an unfinished session</ThemedText>
-      <ThemedText themeColor="textSecondary">
-        {getMode(session.mode).label}: {summary.planned - summary.unfinished} of {summary.planned}{' '}
-        done
-      </ThemedText>
+      <View style={styles.mode}>
+        <ModeIcon mode={getMode(session.mode).id} color="textSecondary" />
+        <ThemedText themeColor="textSecondary" style={styles.modeName}>
+          {getMode(session.mode).label}: {summary.planned - summary.unfinished} of {summary.planned}{' '}
+          done
+        </ThemedText>
+      </View>
       <Button
         label="Resume"
         primary
@@ -250,6 +254,7 @@ function Setup({ preset }: { preset: Preset | null }) {
               key={id}
               role="radio"
               label={label}
+              icon={<ModeIcon mode={id} color={mode === id ? 'onAccent' : 'text'} />}
               selected={mode === id}
               onPress={() => setMode(id)}
             />
@@ -470,6 +475,14 @@ const styles = StyleSheet.create({
   },
   toggleLabel: {
     flex: 1,
+  },
+  mode: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  modeName: {
+    flexShrink: 1,
   },
   bold: {
     fontWeight: 700,

@@ -18,6 +18,8 @@ export const Colors = {
     onAccent: '#ffffff',
     danger: '#C62828',
     warningBackground: '#FFF4DB',
+    /** Words in a text that are in the dictionary. */
+    saved: '#B34700',
   },
   dark: {
     text: '#ffffff',
@@ -29,6 +31,7 @@ export const Colors = {
     onAccent: '#00264D',
     danger: '#FF8A80',
     warningBackground: '#3A2E12',
+    saved: '#FFB454',
   },
 } as const;
 

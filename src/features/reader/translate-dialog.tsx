@@ -105,9 +105,7 @@ export function TranslateDialog({ text, language, context, onClose }: Props) {
           message:
             error instanceof ExampleError && error.code === 'no-sentence'
               ? 'No usable sentence came out. Try again.'
-              : error instanceof ExampleError && error.code === 'busy'
-                ? 'A transcript is being made, which needs the memory. Try again when it is done.'
-                : 'Could not generate an example. Try again.',
+              : 'Could not generate an example. Try again.',
         });
       }
     } finally {

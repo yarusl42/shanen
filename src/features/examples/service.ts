@@ -1,4 +1,3 @@
-import { isTranscribing } from '@/lib/heavy-work';
 
 import {
   buildPrompt,
@@ -74,8 +73,6 @@ export type ExampleErrorCode =
   /** The model answered, but never with one usable sentence. */
   | 'no-sentence'
   | 'cancelled'
-  /** A transcript is being made, which needs the memory. */
-  | 'busy'
   | 'failed';
 
 export class ExampleError extends Error {
@@ -159,7 +156,6 @@ export function createExampleService(
 
   async function load(): Promise<LoadedModel> {
     if (loaded) return loaded;
-    if (isTranscribing()) throw new ExampleError('busy');
     const path = await findModel();
     if (path === null) {
       await refresh();

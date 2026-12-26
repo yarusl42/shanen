@@ -1,6 +1,6 @@
 import { randomUUID } from 'expo-crypto';
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { Button } from '@/components/button';
@@ -13,12 +13,14 @@ import { useTheme } from '@/hooks/use-theme';
 import { importEpub, MAX_EPUB_BYTES } from './epub';
 import {
   detectFormat,
+  openDocument,
   originalPath,
   originalSize,
   pickDocument,
   readOriginal,
   removeFolder,
   saveAssets,
+  type PickedFile,
 } from './files';
 import {
   directionOf,
@@ -30,6 +32,7 @@ import {
 import { importPdf, MAX_PDF_BYTES, openPdf, type PageRange } from './pdf/import-pdf';
 import { nativePdf } from './pdf/native';
 import { useReaderRepository } from './reader-context';
+import { importMarkdown } from './markdown';
 import { importTxt } from './txt';
 
 type Step =
@@ -38,8 +41,11 @@ type Step =
   | { name: 'pages'; fileName: string; total: number }
   | { name: 'preview'; fileName: string; document: ImportedDocument; error?: string };
 
-/** Imports a file into the active dictionary: choose, preview, confirm. */
-export function ReaderImportScreen() {
+/**
+ * Imports a file into the active dictionary: choose, preview, confirm. `uri` is a file that was
+ * opened from another app, which only skips the choosing.
+ */
+export function ReaderImportScreen({ uri }: { uri?: string }) {
   const router = useRouter();
   const { active } = useDictionaries();
   const repository = useReaderRepository();
@@ -91,10 +97,10 @@ export function ReaderImportScreen() {
     if (!signal.aborted) setStep({ name: 'busy', label, done, total });
   };
 
-  const choose = async () => {
+  const choose = async (pick: () => Promise<PickedFile | null>) => {
     let picked;
     try {
-      picked = await pickDocument();
+      picked = await pick();
     } catch (error) {
       console.error('Could not open the file picker', error);
       return setStep({ name: 'choose', error: 'Could not open this file.' });
@@ -109,7 +115,7 @@ export function ReaderImportScreen() {
       throwIfCancelled(signal);
       const bytes = originalSize(id); // Some apps do not report the size beforehand.
       if (bytes === 0) throw new ReaderImportError('This file is empty.');
-      const format = detectFormat(id);
+      const format = detectFormat(id, fileName);
       if (format === 'pdf') {
         const total = await openPdf(nativePdf, originalPath(id), bytes);
         return { name: 'pages', fileName, total };
@@ -125,10 +131,18 @@ export function ReaderImportScreen() {
               signal,
               onProgress: showProgress('Reading the chapters…', signal),
             })
-          : await importTxt(content, fileName, signal);
+          : await (format === 'md' ? importMarkdown : importTxt)(content, fileName, signal);
       return { name: 'preview', fileName, document };
     });
   };
+
+  const begin = useEffectEvent(() => {
+    if (uri) void choose(() => openDocument(uri));
+  });
+  useEffect(() => {
+    const timer = setTimeout(() => begin(), 0);
+    return () => clearTimeout(timer);
+  }, []);
 
   const readPages = async (fileName: string, total: number, range: PageRange) => {
     setStep({ name: 'busy', label: 'Reading the pages…' });
@@ -203,8 +217,8 @@ export function ReaderImportScreen() {
         ) : (
           <>
             <ThemedText>
-              Choose a text file (UTF-8), an EPUB book without copy protection, or a PDF. It will be
-              added to “{dictionary.name}”.
+              Choose a text or Markdown file (UTF-8), an EPUB book without copy protection, or a PDF.
+              It will be added to “{dictionary.name}”.
             </ThemedText>
             <ThemedText themeColor="textSecondary">
               The app keeps its own copy. The original file is not changed.
@@ -214,7 +228,7 @@ export function ReaderImportScreen() {
                 {step.error} Nothing was added.
               </ThemedText>
             )}
-            <Button label="Choose file" primary onPress={choose} />
+            <Button label="Choose file" primary onPress={() => choose(pickDocument)} />
           </>
         )}
       </ScrollView>

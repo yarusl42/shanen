@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import type { ReactNode } from 'react';
 import { Linking, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
 import { Button } from '@/components/button';
@@ -6,6 +7,7 @@ import { Choice } from '@/components/choice';
 import { DialogScreen, dialogStyles } from '@/components/dialog-screen';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
+import { ModeIcon } from '@/features/training/mode-icon';
 import { TRAINING_MODES } from '@/features/training/modes';
 
 import { useReminders } from './reminder-provider';
@@ -75,6 +77,7 @@ export function RemindersScreen() {
                 <Toggle
                   key={id}
                   label={label}
+                  icon={<ModeIcon mode={id} />}
                   value={isModeOn(settings, id)}
                   onChange={(on) => saveModes(setMode(settings, id, on), on)}
                 />
@@ -142,11 +145,12 @@ export function RemindersScreen() {
   );
 }
 
-type ToggleProps = { label: string; value: boolean; onChange: (value: boolean) => void };
+type ToggleProps = { label: string; icon?: ReactNode; value: boolean; onChange: (value: boolean) => void };
 
-function Toggle({ label, value, onChange }: ToggleProps) {
+function Toggle({ label, icon, value, onChange }: ToggleProps) {
   return (
     <View style={styles.row}>
+      {icon}
       <ThemedText style={styles.label}>{label}</ThemedText>
       <Switch accessibilityLabel={label} value={value} onValueChange={onChange} />
     </View>

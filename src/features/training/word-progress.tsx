@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 
+import { ModeIcon } from './mode-icon';
 import { TRAINING_MODES } from './modes';
 import { formatDue, MAX_STAGE } from './scheduler';
 import { useTraining } from './training-provider';
@@ -23,6 +24,7 @@ export function WordProgress({ vocabularyId }: { vocabularyId: string }) {
         const state = progress.find(({ mode }) => mode === id);
         return (
           <View key={id} accessible style={styles.row}>
+            <ModeIcon mode={id} />
             <ThemedText type="small" style={styles.label}>
               {label}
             </ThemedText>
@@ -44,6 +46,7 @@ const styles = StyleSheet.create({
   },
   row: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: Spacing.two,
   },
   label: {

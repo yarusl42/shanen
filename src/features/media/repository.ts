@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 
 import {
   media,
@@ -14,10 +14,13 @@ import { cleanTitle } from '@/features/reader/model';
 import type { Mark } from '@/features/reader/repository';
 import { tokenize } from '@/features/reader/tokens';
 
-import type { Recognized } from './plan';
+import type { Segment } from './segments';
 
 export type MediaRepository = ReturnType<typeof createMediaRepository>;
-export type NewMedia = Pick<Media, 'id' | 'dictionaryId' | 'title' | 'kind' | 'fileName' | 'bytes' | 'durationMs' | 'language'>;
+export type NewMedia = Pick<Media, 'id' | 'dictionaryId' | 'title' | 'kind' | 'fileName' | 'bytes' | 'durationMs' | 'language'> & {
+  address: string;
+  thumbnail: string | null;
+};
 /** A part of a recording. */
 export type Heard = Pick<VocabularySource, 'mediaId' | 'startMs' | 'endMs'>;
 export type Language = Media['language'];
@@ -71,11 +74,13 @@ export function createMediaRepository(db: AppDatabase, { now = Date.now }: { now
 
     allIds: (): string[] => db.select({ id: media.id }).from(media).all().map(({ id }) => id),
 
+    /** At first the origin is where it was imported from. */
     add({ title, ...values }: NewMedia) {
       db.insert(media)
         .values({
           ...values,
           title: cleanTitle(title) || values.fileName,
+          origin: values.address,
           status: 'none',
           transcribedMs: 0,
           positionMs: 0,
@@ -84,12 +89,24 @@ export function createMediaRepository(db: AppDatabase, { now = Date.now }: { now
         .run();
     },
 
-    /** Words saved from it stay, without the original speech. */
+    /** Words saved from it stay, without where they were heard. */
     remove(id: string) {
       db.delete(media).where(eq(media.id, id)).run();
     },
 
-    savePosition: (id: string, positionMs: number) => update(id, { positionMs: Math.round(positionMs) }),
+    /** Only what is shown and opened. The transcript and the thumbnail stay as they are. */
+    edit(id: string, { title, origin }: { title: string; origin: string | null }) {
+      const clean = cleanTitle(title);
+      update(id, { ...(clean && { title: clean }), origin });
+    },
+
+    /** Whether a file is still needed by any video. */
+    usesAddress(address: string): boolean {
+      return db.select({ id: media.id }).from(media).where(or(eq(media.address, address), eq(media.origin, address))).all().length > 0;
+    },
+
+    savePosition: (id: string, positionMs: number, positionToken: number) =>
+      update(id, { positionMs, positionToken }),
 
     segments(id: string): TranscriptSegment[] {
       return db
@@ -100,22 +117,12 @@ export function createMediaRepository(db: AppDatabase, { now = Date.now }: { now
         .all();
     },
 
-    /** Removes the transcript, with corrections and niqqud, to make it again. */
-    startOver(id: string, language: Language) {
-      db.transaction((tx) => {
-        tx.delete(transcriptSegment).where(ofMedia(id)).run();
-        tx.update(media)
-          .set({ status: 'none', transcribedMs: 0, model: null, language })
-          .where(eq(media.id, id))
-          .run();
-      });
-    },
-
-    /** Saves a part of the transcript together with how far it reaches. False when it was deleted. */
-    append(id: string, segments: Recognized[], transcribedMs: number, model: string): boolean {
+    /** Replaces the text, with its corrections and niqqud. False when the video was deleted. */
+    setText(id: string, segments: Segment[], model: string, language: Language): boolean {
       return db.transaction((tx) => {
         const [row] = tx.select({ id: media.id }).from(media).where(eq(media.id, id)).all();
         if (!row) return false;
+        tx.delete(transcriptSegment).where(ofMedia(id)).run();
         const rows = segments.map(({ start, end, text }) => ({
           mediaId: id,
           id: `t${start}`,
@@ -124,21 +131,24 @@ export function createMediaRepository(db: AppDatabase, { now = Date.now }: { now
           text,
         }));
         for (let at = 0; at < rows.length; at += BATCH) {
-          tx.insert(transcriptSegment).values(rows.slice(at, at + BATCH)).onConflictDoNothing().run();
+          tx.insert(transcriptSegment).values(rows.slice(at, at + BATCH)).run();
         }
         tx.update(media)
-          .set({ status: 'partial', transcribedMs: Math.round(transcribedMs), model })
+          .set({
+            status: 'done',
+            transcribedMs: rows.at(-1)?.endMs ?? 0,
+            model,
+            language,
+            positionMs: 0,
+            positionToken: 0,
+          })
           .where(eq(media.id, id))
           .run();
         return true;
       });
     },
 
-    finish(id: string, durationMs: number, model: string) {
-      update(id, { status: 'done', transcribedMs: Math.round(durationMs), model });
-    },
-
-    /** What starting over would remove. */
+    /** What another text would remove. */
     countChanges(id: string): number {
       const [{ corrected }] = db
         .select({ corrected: count() })
@@ -246,7 +256,7 @@ export function createMediaRepository(db: AppDatabase, { now = Date.now }: { now
       });
     },
 
-    /** How many words have their original speech in this file. */
+    /** How many words were heard in it. */
     countWords(id: string): number {
       const [{ words }] = db
         .select({ words: count() })

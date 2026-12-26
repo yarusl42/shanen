@@ -22,6 +22,10 @@ export default function AppTabs() {
         <NativeTabs.Trigger.Label>Reader</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="text.book.closed" md="auto_stories" />
       </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="videos">
+        <NativeTabs.Trigger.Label>Videos</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="play.rectangle" md="smart_display" />
+      </NativeTabs.Trigger>
     </NativeTabs>
   );
 }

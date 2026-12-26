@@ -23,9 +23,6 @@ private const val SPARE_BYTES = 200L * 1024 * 1024
 /** The language model for example sentences. llama.rn runs it. */
 class ExampleModelModule : ModelFileModule("ExampleModel", "examples", "gguf")
 
-/** The speech model for transcripts. whisper.rn runs it. */
-class SpeechModelModule : ModelFileModule("SpeechModel", "transcription", "bin")
-
 /** Downloads and stores one model. The download works like the one in modules/hebrew-phonetics. */
 abstract class ModelFileModule(
   private val moduleName: String,

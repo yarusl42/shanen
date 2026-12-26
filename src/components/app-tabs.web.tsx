@@ -31,6 +31,9 @@ export default function AppTabs() {
           <TabTrigger name="reader" href="/reader" asChild>
             <TabButton>Reader</TabButton>
           </TabTrigger>
+          <TabTrigger name="videos" href="/videos" asChild>
+            <TabButton>Videos</TabButton>
+          </TabTrigger>
         </CustomTabList>
       </TabList>
     </Tabs>

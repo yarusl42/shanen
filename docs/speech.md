@@ -7,24 +7,27 @@ Google Cloud Text-to-Speech makes a recording of a Hebrew text once, when the us
 1. In the [Google Cloud console](https://console.cloud.google.com/), choose a project with billing and enable the **Cloud Text-to-Speech API**.
 2. Under *APIs & Services → Credentials*, create an **API key** and restrict it to the Cloud Text-to-Speech API. Do not create a service account key; the app never needs one.
 3. Set a quota for the API and a budget alert.
-4. In the app, open *Dictionaries → Speech*, paste the key and save it.
+4. Put the key in `.env` in the root of the project, which git ignores, and [build the app](runbook.md) again:
 
-To try the key on a computer first, put it in `.env`, which git ignores, and run the check. It asks for one word of 4 characters:
+   ```
+   GOOGLE_TTS_API_KEY=your-key
+   ```
+
+To try the key without the app, run the check. It asks for one word of 4 characters:
 
 ```bash
-echo 'GOOGLE_TTS_API_KEY=your-key' > .env
 node --env-file=.env scripts/check-speech.mjs
 ```
 
-The app itself never reads `.env`. Do not rename the variable to `EXPO_PUBLIC_…`: Expo copies those into the APK, where anyone can read them.
+A new key needs a new build. The app never asks for a key.
 
 ## Where the key is
 
-- On the phone it is in `expo-secure-store`, encrypted with a key from the Android Keystore and left out of Android backups. It is not in the database or in a dictionary export.
-- It is sent only to `texttospeech.googleapis.com`, in a header. Errors carry a code and nothing from the request or the answer.
-- Google can restrict a key to an Android app, but that check only reads two headers that anyone can copy. The app does not send them, so restrict the key by API and quota.
+**The key is a part of the APK, and whoever has the APK can take it out.** So restrict it to the Text-to-Speech API, set a quota, and do not give the APK to others. If it got out, delete the key at Google and make another.
 
-A key on the phone can be read by someone who controls the unlocked phone. Avoiding that needs a server that hands out short-lived tokens, which this app does not have.
+- `modules/app-support/android/build.gradle` reads `.env` during the build. The key is not in the JavaScript, the database, backups or logs. Do not rename the variable to `EXPO_PUBLIC_…`: Expo would copy it into the JavaScript too.
+- It is sent only to `texttospeech.googleapis.com`, in a header. Errors carry a code and nothing from the request or the answer.
+- Google can restrict a key to an Android app, but that check only reads two headers that anyone can copy. The app does not send them.
 
 ## Requests
 
@@ -44,7 +47,7 @@ A key on the phone can be read by someone who controls the unlocked phone. Avoid
 
 - They are in `speech/` in the app's documents directory, which Android does not clear like a cache. A file is written under a temporary name, opened once, and only then recorded in `audio_asset`.
 - A recording belongs to its exact text, including niqqud, and its voice. Words written the same share it. Changing the text or voice means another recording; changing the pronunciation field does not.
-- At launch the app deletes recordings whose text is no longer saved, and those in an earlier voice once the text has one in the current voice. It keeps what an unfinished session needs.
+- Recordings are kept for good, also after a word is deleted or the voice is changed, since every new one can cost money. At launch the app only removes unfinished files.
 
 ## Listening exercises
 

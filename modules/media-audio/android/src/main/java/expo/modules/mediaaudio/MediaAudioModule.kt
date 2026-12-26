@@ -1,55 +1,81 @@
 package expo.modules.mediaaudio
 
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
-import expo.modules.kotlin.exception.CodedException
+import android.net.Uri
+import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
-import java.io.IOException
+import kotlin.concurrent.thread
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-private const val PROGRESS_EVENT = "onDecodeProgress"
+private const val THUMBNAIL_SIZE = 640
 
-/** Finds out what is in a video or audio file, and decodes its sound for the speech model. */
+/** Finds out what is in a video or audio file, and takes a picture of it. */
 class MediaAudioModule : Module() {
-  private val lock = Mutex()
-  @Volatile private var cancelled = false
-
   override fun definition() = ModuleDefinition {
     Name("MediaAudio")
-    Events(PROGRESS_EVENT)
 
-    AsyncFunction("probe") Coroutine { path: String -> withContext(Dispatchers.IO) { probe(path) } }
+    AsyncFunction("probe") Coroutine { address: String -> withContext(Dispatchers.IO) { probe(address) } }
 
-    // 16 kHz mono samples of 16 bits, without a header. Returns the length in milliseconds, or null
-    // when cancelled. The caller removes the target in every case.
-    AsyncFunction("decode") Coroutine { path: String, target: String ->
-      cancelled = false
-      withContext(Dispatchers.IO) {
-        lock.withLock {
-          try {
-            AudioDecoder({ cancelled }) { sendEvent(PROGRESS_EVENT, mapOf("progress" to it)) }
-              .decode(File(path), File(target))
-          } catch (error: IOException) {
-            throw CodedException("ERR_NO_SPACE", "The decoded sound could not be written", error)
-          }
-        }
+    // Saves a small picture of the video as a JPEG. False when there is none.
+    AsyncFunction("saveThumbnail") Coroutine { address: String, target: String ->
+      withContext(Dispatchers.IO) { saveThumbnail(address, File(target)) }
+    }
+
+    // Gives back the lasting permission to read a file that the user chose.
+    Function("releaseAccess") { address: String ->
+      try {
+        context.contentResolver
+          .releasePersistableUriPermission(Uri.parse(address), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      } catch (_: SecurityException) {
+        // There was none.
       }
     }
 
-    Function("cancelDecoding") { cancelled = true }
-
-    OnDestroy { cancelled = true }
+    // Earlier versions of the app could download 1.7 GB of speech models. Nothing uses them any more.
+    OnCreate {
+      val models = File(context.noBackupFilesDir, "transcription")
+      if (models.exists()) thread { models.deleteRecursively() }
+    }
   }
 
-  private fun probe(path: String): Map<String, Any> {
+  private val context: Context
+    get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+
+  private fun saveThumbnail(address: String, target: File): Boolean {
     val retriever = MediaMetadataRetriever()
     try {
-      retriever.setDataSource(path)
+      MediaSource(context, address).open(retriever)
+      // Often the first picture of a video is black.
+      val length = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+      val picture = retriever.embeddedPicture?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+        ?: retriever.getFrameAtTime(minOf(length / 10, 60_000L) * 1000)
+        ?: return false
+      val scale = minOf(1f, THUMBNAIL_SIZE / maxOf(picture.width, picture.height).toFloat())
+      val small = Bitmap.createScaledBitmap(
+        picture, maxOf(1, (picture.width * scale).toInt()), maxOf(1, (picture.height * scale).toInt()), true
+      )
+      target.outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 80, it) }
+      return true
+    } catch (error: Exception) {
+      return false
+    } finally {
+      retriever.release()
+    }
+  }
+
+  private fun probe(address: String): Map<String, Any> {
+    val source = MediaSource(context, address)
+    val retriever = MediaMetadataRetriever()
+    try {
+      source.open(retriever)
       fun has(key: Int) = retriever.extractMetadata(key) == "yes"
       return mapOf(
         "durationMs" to
@@ -58,7 +84,7 @@ class MediaAudioModule : Module() {
         "hasVideo" to has(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO)
       )
     } catch (error: Exception) {
-      throw CodedException("ERR_MEDIA", "The file is not a video or audio file", error)
+      throw source.problem(error)
     } finally {
       retriever.release()
     }

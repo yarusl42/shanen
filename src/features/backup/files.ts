@@ -84,8 +84,12 @@ export async function pickBackup(): Promise<{ uri: string; name: string } | null
   // Any type: some apps report ZIP files as octet-stream.
   const picked = await File.pickFileAsync({ mimeTypes: '*/*' });
   if (picked.canceled) return null;
-  const { uri, name } = picked.result;
-  return { uri, name: (await nativePdf?.getFileName(uri)) ?? name };
+  return describeBackup(picked.result.uri);
+}
+
+/** A file, chosen here or opened from another app. */
+export async function describeBackup(uri: string): Promise<{ uri: string; name: string }> {
+  return { uri, name: (await nativePdf?.getFileName(uri)) ?? new File(uri).name };
 }
 
 export const freeSpace = () => Paths.availableDiskSpace;

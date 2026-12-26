@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -6,6 +7,8 @@ import { useTheme } from '@/hooks/use-theme';
 
 type Props = {
   label: string;
+  /** Shown directly before the label. */
+  icon?: ReactNode;
   selected?: boolean;
   /** `radio` when exactly one of a group can be selected, `button` when there is no selection. */
   role: 'radio' | 'checkbox' | 'button';
@@ -14,7 +17,7 @@ type Props = {
   onPress: () => void;
 };
 
-export function Choice({ label, selected = false, role, accessibilityLabel, onPress }: Props) {
+export function Choice({ label, icon, selected = false, role, accessibilityLabel, onPress }: Props) {
   const theme = useTheme();
 
   return (
@@ -28,7 +31,8 @@ export function Choice({ label, selected = false, role, accessibilityLabel, onPr
         { backgroundColor: selected ? theme.accent : theme.backgroundElement },
         pressed && styles.pressed,
       ]}>
-      <ThemedText type="smallBold" themeColor={selected ? 'onAccent' : 'text'}>
+      {icon}
+      <ThemedText type="smallBold" themeColor={selected ? 'onAccent' : 'text'} style={styles.label}>
         {label}
       </ThemedText>
     </Pressable>
@@ -42,8 +46,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
     borderRadius: 24,
+    flexDirection: 'row',
+    gap: Spacing.two,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  label: {
+    flexShrink: 1,
   },
   pressed: {
     opacity: 0.6,

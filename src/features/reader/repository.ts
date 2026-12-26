@@ -22,7 +22,7 @@ export type DocumentSummary = ReaderDocument & {
 };
 
 /** What the reader needs to know about every block to load the text piece by piece. */
-export type BlockOutline = Pick<Block, 'id' | 'section'> & { length: number };
+export type BlockOutline = Pick<Block, 'id' | 'section' | 'direction'> & { length: number };
 
 export type ReadingPosition = Pick<ReaderState, 'blockId' | 'section' | 'token' | 'offset' | 'progress'>;
 
@@ -132,6 +132,7 @@ export function createReaderRepository(db: AppDatabase, { now = Date.now }: { no
         .select({
           id: readerBlock.id,
           section: readerBlock.section,
+          direction: readerBlock.direction,
           length: sql<number>`length(${readerBlock.text})`,
         })
         .from(readerBlock)

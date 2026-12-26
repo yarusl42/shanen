@@ -22,7 +22,7 @@ export default function EntryRoute() {
     useLocalSearchParams<Params>();
   if (!dictionary || (!reader && !media)) return <EntryScreen id={id} prefill={prefill} />;
   const returnTo: Href = media
-    ? { pathname: '/watch', params: { id: media } }
+    ? { pathname: '/transcript', params: { id: media } }
     : { pathname: '/read', params: { id: reader } };
   const heard =
     media && Number(heardTo) > Number(heardFrom)

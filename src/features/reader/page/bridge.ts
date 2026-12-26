@@ -1,7 +1,7 @@
 import type { PageBlock, Place } from '../render';
 
 export type PageColors = Record<
-  'text' | 'background' | 'secondary' | 'accent' | 'highlight' | 'panel',
+  'text' | 'background' | 'secondary' | 'accent' | 'highlight' | 'panel' | 'saved',
   string
 >;
 
@@ -11,9 +11,11 @@ export type ToolbarAction = 'copy' | 'save' | 'niqqud' | 'translate';
 export type ToPage =
   | {
       type: 'open';
-      /** The length of the text of every chunk, to guess its height. */
-      chunks: number[];
-      anchor: { chunk: number; block: string; word: number; offset: number } | null;
+      /** How many chunks there are. The page asks for each when it needs it. */
+      chunks: number;
+      anchor: { chunk: number; block: string; word: number } | null;
+      /** The pages go on to the left. */
+      rtl: boolean;
       size: number;
       colors: PageColors;
     }
@@ -24,21 +26,25 @@ export type ToPage =
   | { type: 'size'; size: number }
   | { type: 'colors'; colors: PageColors }
   | { type: 'overlay'; open: boolean }
-  /** What is being said. With `scroll` it is brought into view, unless the user is elsewhere. */
-  | { type: 'current'; chunk: number; block: string | null; scroll: boolean }
+  /** The words of these blocks that are in the dictionary, by their number. */
+  | { type: 'saved'; words: Record<string, number[]> }
+  | { type: 'turn'; forward: boolean }
+  /** Starts at 1. */
+  | { type: 'goto'; page: number }
   | { type: 'deselect' };
 
 /** From the page to the app. `id` numbers the selections, so that late answers can be ignored. */
 export type FromPage =
   | { type: 'ready' }
   | { type: 'need'; index: number }
-  | { type: 'position'; block: string; word: number; offset: number; end: boolean }
+  /** The first word of the page the user turned to. */
+  | { type: 'position'; block: string; word: number; end: boolean }
+  /** Both are 0 while they are not known. */
+  | { type: 'pages'; page: number; pages: number }
   | { type: 'select'; id: number; start: Place; end: Place }
   | { type: 'deselect' }
   | { type: 'action'; name: ToolbarAction; id: number }
-  | { type: 'dismiss' }
-  /** The time of a block was tapped. */
-  | { type: 'time'; block: string };
+  | { type: 'dismiss' };
 
 const ACTIONS: unknown[] = ['copy', 'save', 'niqqud', 'translate'] satisfies ToolbarAction[];
 const MAX_MESSAGE = 2000;
@@ -71,13 +77,13 @@ export function parseMessage(data: string): FromPage | null {
       return { type };
     case 'need':
       return isIndex(message.index) ? { type, index: message.index } : null;
-    case 'time':
-      return isBlockId(message.block) ? { type, block: message.block } : null;
+    case 'pages':
+      return isIndex(message.page) && isIndex(message.pages)
+        ? { type, page: message.page, pages: message.pages }
+        : null;
     case 'position': {
       const place = toPlace(message);
-      const { offset, end } = message;
-      if (!place || typeof offset !== 'number' || !Number.isFinite(offset)) return null;
-      return { type, ...place, offset, end: end === true };
+      return place && { type, ...place, end: message.end === true };
     }
     case 'select': {
       const start = toPlace(message.start);
